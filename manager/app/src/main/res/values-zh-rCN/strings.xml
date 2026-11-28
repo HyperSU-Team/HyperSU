@@ -263,6 +263,12 @@
     <string name="settings_group_tools">配置工具</string>
     <string name="settings_group_debug">调试</string>
     <string name="settings_group_update">更新</string>
+    <!-- 同一族命名，让五张壁纸卡片读起来是"一处设置、五个位置"。 -->
+    <string name="wallpaper_section_global">壁纸 · 全局</string>
+    <string name="wallpaper_section_hero">壁纸 · 主卡片</string>
+    <string name="wallpaper_section_grid">壁纸 · 网格卡片</string>
+    <string name="wallpaper_section_tile">壁纸 · 磁贴</string>
+    <string name="wallpaper_section_title_image">壁纸 · 标题图</string>
     <string name="color_blue">蓝色</string>
     <string name="color_red">红色</string>
     <string name="color_green">绿色</string>

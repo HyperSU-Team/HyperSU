@@ -88,7 +88,7 @@ fun AppearanceFocusCardSection(
     val hasWallpaper = !BackgroundConfig.focusCardBgUri.isNullOrEmpty()
     val save = { BackgroundConfig.save(context) }
 
-    FolkSettingsSectionGroup(title = stringResource(R.string.focus_card_section_title)) {
+    FolkSettingsSectionGroup(title = stringResource(R.string.wallpaper_section_hero)) {
         item(key = "focus_card_background_enabled") {
             FolkSwitchPreference(
                 title = stringResource(R.string.focus_card_background),

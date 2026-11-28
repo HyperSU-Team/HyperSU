@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
+import com.sukisu.ultra.ui.component.folk.FolkChoicePreference
 import com.sukisu.ultra.ui.component.folk.FolkSettingsSectionGroup
 import com.sukisu.ultra.ui.component.folk.FolkValuePreference
 import com.sukisu.ultra.ui.theme.ColorContrast
@@ -49,13 +50,17 @@ fun AppearanceLayoutOptionsSection(
     FolkSettingsSectionGroup(title = stringResource(R.string.layout_options_section_title)) {
         item(key = "color_contrast") {
             val index = contrastLabels.indexOfFirst { it.first.name == colorContrast }.coerceAtLeast(0)
-            FolkValuePreference(
+            // A list rather than a row that steps to the next entry on tap: the
+            // user is choosing one of three named levels, and tapping through them
+            // one at a time was the exact pattern this page replaced elsewhere.
+            FolkChoicePreference(
                 title = stringResource(R.string.color_contrast),
                 summary = stringResource(R.string.color_contrast_summary),
                 icon = Icons.Outlined.Contrast,
-                value = contrastLabels[index].second,
-                onClick = {
-                    val next = contrastLabels[(index + 1) % contrastLabels.size].first
+                options = contrastLabels.map { it.second },
+                selectedIndex = index,
+                onSelect = { picked ->
+                    val next = contrastLabels[picked].first
                     colorContrast = next.name
                     repo.colorContrast = next.name
                     scope.launch {

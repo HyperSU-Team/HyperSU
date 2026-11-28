@@ -88,7 +88,7 @@ fun AppearanceGridCardSection(
     val hasWallpaper = !BackgroundConfig.gridWorkingCardBgUri.isNullOrEmpty()
     val save = { BackgroundConfig.save(context) }
 
-    FolkSettingsSectionGroup(title = stringResource(R.string.grid_card_section_title)) {
+    FolkSettingsSectionGroup(title = stringResource(R.string.wallpaper_section_grid)) {
         item(key = "grid_card_background_enabled") {
             FolkSwitchPreference(
                 title = stringResource(R.string.grid_card_background),
