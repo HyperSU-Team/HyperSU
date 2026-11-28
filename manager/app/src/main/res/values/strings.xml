@@ -296,6 +296,19 @@
     <string name="palette_style_fidelity" translatable="false">Fidelity</string>
     <string name="palette_style_content" translatable="false">Content</string>
     <string name="settings_page_scale_apply">Apply</string>
+    <string name="settings_group_appearance">Appearance</string>
+    <string name="settings_group_su_behavior">SU behaviour</string>
+    <string name="settings_group_kernel">Kernel configuration</string>
+    <string name="settings_group_tools">Configuration and tools</string>
+    <string name="settings_group_debug">Debugging</string>
+    <string name="settings_group_update">Updates</string>
+    <!-- One family, so the five wallpaper cards read as one topic with five places to set. -->
+    <string name="wallpaper_section_global">Wallpaper · Global</string>
+    <string name="settings_group_wallpaper">Wallpaper</string>
+    <string name="wallpaper_section_hero">Wallpaper · Hero card</string>
+    <string name="wallpaper_section_grid">Wallpaper · Grid cards</string>
+    <string name="wallpaper_section_tile">Wallpaper · Tiles</string>
+    <string name="wallpaper_section_title_image">Wallpaper · Title image</string>
     <string name="color_blue">Blue</string>
     <string name="color_red">Red</string>
     <string name="color_green">Green</string>

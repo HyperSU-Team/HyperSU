@@ -87,10 +87,21 @@ object FolkSettingsDimens {
     val IconSize = 24.dp
 
     /**
+     * The leading glyph sits on a filled tile rather than straight on the group
+     * surface: an onSurfaceVariant glyph on that surface is two neighbouring tones,
+     * which is why the icons read as smudges instead of objects.
+     */
+    val IconTileSize = 36.dp
+
+    /** The glyph inside [IconTileSize]; smaller than [IconSize] because the tile adds weight. */
+    val IconTileGlyphSize = 20.dp
+
+    /**
      * Gap between the leading icon and the text column.
      * Measured: text starts ~56dp from the panel edge = 16 inset + 24 icon + 16.
      */
-    val IconSpacing = 16.dp
+    /** Between the leading tile and the text; the tile is wider than a bare glyph was. */
+    val IconSpacing = 12.dp
 
     /** Tight gap between a title and its summary so they read as one unit. */
     val TitleSummarySpacing = 2.dp

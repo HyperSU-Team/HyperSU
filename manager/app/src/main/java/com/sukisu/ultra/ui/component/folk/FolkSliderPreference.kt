@@ -49,12 +49,7 @@ fun FolkSliderPreference(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = folkIconColor(enabled),
-                    modifier = Modifier.size(FolkSettingsDimens.IconSize),
-                )
+                FolkIconTile(icon = icon, enabled = enabled)
                 Spacer(Modifier.width(FolkSettingsDimens.IconSpacing))
             }
             Column(modifier = Modifier.weight(1f)) {

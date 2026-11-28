@@ -54,7 +54,7 @@ class FolkPalette internal constructor(
 
             val groupedSurface = when {
                 onCustomBackground -> scheme.surfaceContainer
-                dark -> lerp(background, scheme.surfaceContainerHigh, 0.45f)
+                dark -> lerp(background, scheme.surfaceContainerHigh, 0.72f)
                 else -> lerp(background, scheme.surfaceContainer, 0.9f)
             }
 

@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.KsuIsValid
 import com.sukisu.ultra.ui.component.ManagerUpdateDialog
@@ -88,6 +89,10 @@ fun SettingPagerFolk(
 ) {
     val snackBarHost = remember { SnackbarHostState() }
     val showUninstallDialog = rememberSaveable { mutableStateOf(false) }
+    // The same gate KsuIsValid applies, as a value. Sections now mix rows the
+    // kernel provides with rows that are always available, so the gate has to be
+    // decided per row instead of wrapping a whole section and leaving it empty.
+    val ksuValid = Natives.isManager && Natives.version != null
     var showBottomSheet by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -204,82 +209,12 @@ fun SettingPagerFolk(
                 bottom = bottomInnerPadding + innerPadding.calculateBottomPadding() + 16.dp,
             ),
         ) {
-            // Update checks (KSU only). Only module updates are offered: the manager no longer
-            // compares itself against upstream releases, which used to prompt "new version,
-            // tap to upgrade" and push the upstream APK over this build.
+            // Appearance: the theme and language pages, and which facts the home card lists.
             item {
-                KsuIsValid {
-                    FolkSettingsSectionGroup(title = stringResource(R.string.settings_check_update)) {
-                        item {
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_module_check_update),
-                                summary = stringResource(R.string.settings_check_update_summary),
-                                icon = Icons.Filled.SystemUpdateAlt,
-                                checked = uiState.checkModuleUpdate,
-                                onCheckedChange = actions.onSetCheckModuleUpdate,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // The manager's own update check. Offered on its own section rather than beside the
-            // module one, because it is a different question: this build, not a module. It is
-            // manual again: the automatic check was flaky on a filtered network and kept prompting
-            // on every launch.
-            item {
-                FolkSettingsSectionGroup(title = stringResource(R.string.settings_manager_update)) {
-                    item {
-                        FolkValuePreference(
-                            title = stringResource(R.string.settings_manager_check_update),
-                            summary = stringResource(R.string.settings_manager_check_update_summary),
-                            icon = Icons.Rounded.SystemUpdate,
-                            onClick = {
-                                if (checking) return@FolkValuePreference
-                                checking = true
-                                scope.launch {
-                                    val result = ManagerUpdateChecker.check()
-                                    checking = false
-                                    result
-                                        .onSuccess { found ->
-                                            if (found != null) {
-                                                update = found
-                                            } else {
-                                                snackBarHost.showSnackbar(
-                                                    context.getString(
-                                                        R.string.settings_manager_update_none,
-                                                    ),
-                                                )
-                                            }
-                                        }
-                                        .onFailure {
-                                            snackBarHost.showSnackbar(
-                                                context.getString(
-                                                    R.string.settings_manager_update_failed,
-                                                ),
-                                            )
-                                        }
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-
-            // Appearance.
-            item {
-                FolkSettingsSectionGroup(title = stringResource(R.string.settings_theme)) {
+                FolkSettingsSectionGroup(title = stringResource(R.string.settings_group_appearance)) {
                     item {
                         val languageIndex = languageTags.indexOf(uiState.appLanguage)
                             .coerceAtLeast(0)
-                        // The row opens a page rather than a dropdown, in the FolkPatch design:
-                        // the languages are a list the user reads, not a menu that covers the
-                        // screen it was opened from.
-                        //
-                        // The switch itself is still masked by the FolkLanguageSwitch cover,
-                        // which is the pairing this depends on: handing the choice to the
-                        // system's per-app language page leaves that cover with nothing to
-                        // mask and recreates the activity in front of the user.
                         FolkValuePreference(
                             title = stringResource(R.string.settings_language),
                             summary = stringResource(R.string.settings_language_summary),
@@ -296,245 +231,6 @@ fun SettingPagerFolk(
                             onClick = actions.onOpenTheme,
                         )
                     }
-                }
-            }
-
-            // Templates and tools (KSU only).
-            item {
-                KsuIsValid {
-                    FolkSettingsSectionGroup(title = stringResource(R.string.settings_profile_template)) {
-                        item {
-                            FolkNavigationPreference(
-                                title = stringResource(R.string.settings_profile_template),
-                                summary = stringResource(R.string.settings_profile_template_summary),
-                                icon = Icons.Filled.Description,
-                                onClick = actions.onOpenProfileTemplate,
-                            )
-                        }
-                        item {
-                            FolkNavigationPreference(
-                                title = stringResource(R.string.settings_tools),
-                                summary = stringResource(R.string.settings_tools_summary),
-                                icon = Icons.Filled.Fence,
-                                onClick = actions.onOpenTools,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // SuSFS is a ksud feature of its own, gated only by SuSFS support.
-            if (isSusfsSupported) {
-                item {
-                    FolkSettingsSectionGroup(title = stringResource(R.string.susfs_config_title)) {
-                        item {
-                            FolkNavigationPreference(
-                                title = stringResource(R.string.susfs_config_title),
-                                summary = stringResource(R.string.susfs_config_summary),
-                                icon = Icons.Filled.Fence,
-                                onClick = actions.onOpenSusfsConfig,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Multi-manager adaptation: the extra signature the kernel accepts beside ours.
-            item {
-                KsuIsValid {
-                    FolkSettingsSectionGroup(title = stringResource(R.string.dynamic_manager)) {
-                        item {
-                            FolkNavigationPreference(
-                                title = stringResource(R.string.dynamic_manager),
-                                summary = stringResource(R.string.dynamic_manager_summary),
-                                icon = Icons.Filled.AdminPanelSettings,
-                                onClick = actions.onOpenDynamicManager,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Kernel features (KSU only).
-            item {
-                KsuIsValid {
-                    FolkSettingsSectionGroup(title = stringResource(R.string.settings_sucompat)) {
-                        item {
-                            val suSummary = when (uiState.suCompatStatus) {
-                                "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(R.string.feature_status_managed_summary)
-                                else -> stringResource(R.string.settings_sucompat_summary)
-                            }
-                            val suModes = listOf(
-                                stringResource(R.string.settings_mode_enable_by_default),
-                                stringResource(R.string.settings_mode_disable_until_reboot),
-                                stringResource(R.string.settings_mode_disable_always),
-                            )
-                            FolkChoicePreference(
-                                title = stringResource(R.string.settings_sucompat),
-                                summary = suSummary,
-                                icon = Icons.Filled.AdminPanelSettings,
-                                options = suModes,
-                                selectedIndex = uiState.suCompatMode,
-                                enabled = uiState.suCompatStatus == "supported",
-                                onSelect = actions.onSetSuCompatMode,
-                            )
-                        }
-
-                        item {
-                            val umountSummary = when (uiState.kernelUmountStatus) {
-                                "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(R.string.feature_status_managed_summary)
-                                else -> stringResource(R.string.settings_kernel_umount_summary)
-                            }
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_kernel_umount),
-                                summary = umountSummary,
-                                icon = Icons.Filled.LayersClear,
-                                enabled = uiState.kernelUmountStatus == "supported",
-                                checked = uiState.isKernelUmountEnabled,
-                                onCheckedChange = actions.onSetKernelUmountEnabled,
-                            )
-                        }
-
-                        item {
-                            val selinuxHideSummary = when (uiState.selinuxHideStatus) {
-                                "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(R.string.feature_status_managed_summary)
-                                else -> stringResource(R.string.settings_selinux_hide_summary)
-                            }
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_selinux_hide),
-                                summary = selinuxHideSummary,
-                                icon = Icons.Filled.Security,
-                                enabled = uiState.selinuxHideStatus == "supported",
-                                checked = uiState.isSelinuxHideEnabled,
-                                onCheckedChange = actions.onSetSelinuxHideEnabled,
-                            )
-                        }
-
-                        item {
-                            val shellSuSummary = when (uiState.shellSuAdbOnlyStatus) {
-                                "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(R.string.feature_status_managed_summary)
-                                else -> stringResource(R.string.settings_shell_su_adb_only_summary)
-                            }
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_shell_su_adb_only),
-                                summary = shellSuSummary,
-                                icon = Icons.Filled.AdminPanelSettings,
-                                enabled = uiState.shellSuAdbOnlyStatus == "supported",
-                                checked = uiState.isShellSuAdbOnlyEnabled,
-                                onCheckedChange = actions.onSetShellSuAdbOnly,
-                            )
-                        }
-
-                        item {
-                            val sulogSummary = when (uiState.sulogStatus) {
-                                "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(R.string.feature_status_managed_summary)
-                                else -> stringResource(R.string.settings_sulog_summary)
-                            }
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_sulog),
-                                summary = sulogSummary,
-                                icon = Icons.AutoMirrored.Filled.Article,
-                                enabled = uiState.sulogStatus == "supported",
-                                checked = uiState.isSulogEnabled,
-                                onCheckedChange = actions.onSetSulogEnabled,
-                            )
-                        }
-
-                        item {
-                            val adbRootSummary = when (uiState.adbRootStatus) {
-                                "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
-                                "managed" -> stringResource(R.string.feature_status_managed_summary)
-                                else -> stringResource(R.string.settings_adb_root_summary)
-                            }
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_adb_root),
-                                summary = adbRootSummary,
-                                icon = Icons.Filled.Adb,
-                                enabled = uiState.adbRootStatus == "supported",
-                                checked = uiState.isAdbRootEnabled,
-                                onCheckedChange = actions.onSetAdbRootEnabled,
-                            )
-                        }
-
-                        item {
-                            // Not a preference: its setter enables the magica boot receiver, which
-                            // is what re-applies root after a reboot in jailbreak mode.
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_auto_jailbreak),
-                                summary = stringResource(R.string.settings_auto_jailbreak_summary),
-                                icon = Icons.Filled.FlashOn,
-                                enabled = uiState.isLateLoadMode,
-                                checked = uiState.autoJailbreak,
-                                onCheckedChange = actions.onSetAutoJailbreak,
-                            )
-                        }
-                        item {
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_soft_reboot),
-                                summary = stringResource(R.string.settings_soft_reboot_summary),
-                                icon = Icons.Filled.RestartAlt,
-                                enabled = !uiState.isLateLoadMode,
-                                checked = uiState.isLateLoadMode || uiState.useSoftReboot,
-                                onCheckedChange = actions.onSetUseSoftReboot,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Behaviour (KSU only).
-            item {
-                KsuIsValid {
-                    FolkSettingsSectionGroup(title = stringResource(R.string.settings_umount_modules_default)) {
-                        item {
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_umount_modules_default),
-                                summary = stringResource(R.string.settings_umount_modules_default_summary),
-                                icon = Icons.AutoMirrored.Filled.Rule,
-                                checked = uiState.isDefaultUmountModules,
-                                onCheckedChange = actions.onSetDefaultUmountModules,
-                            )
-                        }
-                        item {
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.enable_web_debugging),
-                                summary = stringResource(R.string.enable_web_debugging_summary),
-                                icon = Icons.Filled.DeveloperMode,
-                                checked = uiState.enableWebDebugging,
-                                onCheckedChange = actions.onSetEnableWebDebugging,
-                            )
-                        }
-                        item {
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_info_copy),
-                                summary = stringResource(R.string.settings_info_copy_summary),
-                                icon = Icons.Filled.ContentCopy,
-                                checked = uiState.enableInfoCopy,
-                                onCheckedChange = actions.onSetEnableInfoCopy,
-                            )
-                        }
-                        item {
-                            FolkSwitchPreference(
-                                title = stringResource(R.string.settings_module_install_confirm),
-                                summary = stringResource(R.string.settings_module_install_confirm_summary),
-                                icon = Icons.Filled.Description,
-                                checked = uiState.moduleInstallConfirm,
-                                onCheckedChange = actions.onSetModuleInstallConfirm,
-                            )
-                        }
-                    }
-                }
-            }
-
-            // What the home screen's facts list shows. Each row is independent, so a user who only
-            // wants the kernel version can turn the rest off without losing the whole list.
-            item {
-                FolkSettingsSectionGroup(title = stringResource(R.string.settings_home_display)) {
                     item {
                         FolkSwitchPreference(
                             title = stringResource(R.string.settings_home_show_full_status),
@@ -579,23 +275,267 @@ fun SettingPagerFolk(
                 }
             }
 
-            // Uninstall, only meaningful in LKM mode.
-            if (uiState.isLkmMode) {
-                item {
-                    FolkSettingsSectionGroup(title = stringResource(R.string.settings_uninstall)) {
-                        item {
-                            FolkNavigationPreference(
-                                title = stringResource(R.string.settings_uninstall),
-                                icon = Icons.Filled.Delete,
-                                enabled = !uiState.isLateLoadMode,
-                                onClick = { showUninstallDialog.value = true },
-                            )
+            // SU behaviour: what the kernel lets a caller do with su itself.
+            item {
+                FolkSettingsSectionGroup(title = stringResource(R.string.settings_group_su_behavior)) {
+                    item(visible = ksuValid) {
+                        val suSummary = when (uiState.suCompatStatus) {
+                            "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
+                            "managed" -> stringResource(R.string.feature_status_managed_summary)
+                            else -> stringResource(R.string.settings_sucompat_summary)
                         }
+                        val suModes = listOf(
+                            stringResource(R.string.settings_mode_enable_by_default),
+                            stringResource(R.string.settings_mode_disable_until_reboot),
+                            stringResource(R.string.settings_mode_disable_always),
+                        )
+                        FolkChoicePreference(
+                            title = stringResource(R.string.settings_sucompat),
+                            summary = suSummary,
+                            icon = Icons.Filled.AdminPanelSettings,
+                            options = suModes,
+                            selectedIndex = uiState.suCompatMode,
+                            enabled = uiState.suCompatStatus == "supported",
+                            onSelect = actions.onSetSuCompatMode,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        val shellSuSummary = when (uiState.shellSuAdbOnlyStatus) {
+                            "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
+                            "managed" -> stringResource(R.string.feature_status_managed_summary)
+                            else -> stringResource(R.string.settings_shell_su_adb_only_summary)
+                        }
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_shell_su_adb_only),
+                            summary = shellSuSummary,
+                            icon = Icons.Filled.AdminPanelSettings,
+                            enabled = uiState.shellSuAdbOnlyStatus == "supported",
+                            checked = uiState.isShellSuAdbOnlyEnabled,
+                            onCheckedChange = actions.onSetShellSuAdbOnly,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        // Not a preference: its setter enables the magica boot receiver, which
+                        // is what re-applies root after a reboot in jailbreak mode.
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_auto_jailbreak),
+                            summary = stringResource(R.string.settings_auto_jailbreak_summary),
+                            icon = Icons.Filled.FlashOn,
+                            enabled = uiState.isLateLoadMode,
+                            checked = uiState.autoJailbreak,
+                            onCheckedChange = actions.onSetAutoJailbreak,
+                        )
                     }
                 }
             }
 
-            // Diagnostics and about.
+            // Kernel configuration: how modules behave inside the kernel, and which extra
+            // signatures it accepts.
+            item {
+                FolkSettingsSectionGroup(title = stringResource(R.string.settings_group_kernel)) {
+                    item(visible = ksuValid) {
+                        val umountSummary = when (uiState.kernelUmountStatus) {
+                            "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
+                            "managed" -> stringResource(R.string.feature_status_managed_summary)
+                            else -> stringResource(R.string.settings_kernel_umount_summary)
+                        }
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_kernel_umount),
+                            summary = umountSummary,
+                            icon = Icons.Filled.LayersClear,
+                            enabled = uiState.kernelUmountStatus == "supported",
+                            checked = uiState.isKernelUmountEnabled,
+                            onCheckedChange = actions.onSetKernelUmountEnabled,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        val selinuxHideSummary = when (uiState.selinuxHideStatus) {
+                            "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
+                            "managed" -> stringResource(R.string.feature_status_managed_summary)
+                            else -> stringResource(R.string.settings_selinux_hide_summary)
+                        }
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_selinux_hide),
+                            summary = selinuxHideSummary,
+                            icon = Icons.Filled.Security,
+                            enabled = uiState.selinuxHideStatus == "supported",
+                            checked = uiState.isSelinuxHideEnabled,
+                            onCheckedChange = actions.onSetSelinuxHideEnabled,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_umount_modules_default),
+                            summary = stringResource(R.string.settings_umount_modules_default_summary),
+                            icon = Icons.AutoMirrored.Filled.Rule,
+                            checked = uiState.isDefaultUmountModules,
+                            onCheckedChange = actions.onSetDefaultUmountModules,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_soft_reboot),
+                            summary = stringResource(R.string.settings_soft_reboot_summary),
+                            icon = Icons.Filled.RestartAlt,
+                            enabled = !uiState.isLateLoadMode,
+                            checked = uiState.isLateLoadMode || uiState.useSoftReboot,
+                            onCheckedChange = actions.onSetUseSoftReboot,
+                        )
+                    }
+                    item(visible = isSusfsSupported) {
+                        FolkNavigationPreference(
+                            title = stringResource(R.string.susfs_config_title),
+                            summary = stringResource(R.string.susfs_config_summary),
+                            icon = Icons.Filled.Fence,
+                            onClick = actions.onOpenSusfsConfig,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        FolkNavigationPreference(
+                            title = stringResource(R.string.dynamic_manager),
+                            summary = stringResource(R.string.dynamic_manager_summary),
+                            icon = Icons.Filled.AdminPanelSettings,
+                            onClick = actions.onOpenDynamicManager,
+                        )
+                    }
+                }
+            }
+
+            // Configuration and tools: the pages that carry data rather than a switch.
+            item {
+                FolkSettingsSectionGroup(title = stringResource(R.string.settings_group_tools)) {
+                    item(visible = ksuValid) {
+                        FolkNavigationPreference(
+                            title = stringResource(R.string.settings_profile_template),
+                            summary = stringResource(R.string.settings_profile_template_summary),
+                            icon = Icons.Filled.Description,
+                            onClick = actions.onOpenProfileTemplate,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        FolkNavigationPreference(
+                            title = stringResource(R.string.settings_tools),
+                            summary = stringResource(R.string.settings_tools_summary),
+                            icon = Icons.Filled.Fence,
+                            onClick = actions.onOpenTools,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_info_copy),
+                            summary = stringResource(R.string.settings_info_copy_summary),
+                            icon = Icons.Filled.ContentCopy,
+                            checked = uiState.enableInfoCopy,
+                            onCheckedChange = actions.onSetEnableInfoCopy,
+                        )
+                    }
+                }
+            }
+
+            // Debugging: the surfaces that expose the daemon or the WebUI.
+            item {
+                FolkSettingsSectionGroup(title = stringResource(R.string.settings_group_debug)) {
+                    item(visible = ksuValid) {
+                        val adbRootSummary = when (uiState.adbRootStatus) {
+                            "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
+                            "managed" -> stringResource(R.string.feature_status_managed_summary)
+                            else -> stringResource(R.string.settings_adb_root_summary)
+                        }
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_adb_root),
+                            summary = adbRootSummary,
+                            icon = Icons.Filled.Adb,
+                            enabled = uiState.adbRootStatus == "supported",
+                            checked = uiState.isAdbRootEnabled,
+                            onCheckedChange = actions.onSetAdbRootEnabled,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        val sulogSummary = when (uiState.sulogStatus) {
+                            "unsupported" -> stringResource(R.string.feature_status_unsupported_summary)
+                            "managed" -> stringResource(R.string.feature_status_managed_summary)
+                            else -> stringResource(R.string.settings_sulog_summary)
+                        }
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_sulog),
+                            summary = sulogSummary,
+                            icon = Icons.AutoMirrored.Filled.Article,
+                            enabled = uiState.sulogStatus == "supported",
+                            checked = uiState.isSulogEnabled,
+                            onCheckedChange = actions.onSetSulogEnabled,
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.enable_web_debugging),
+                            summary = stringResource(R.string.enable_web_debugging_summary),
+                            icon = Icons.Filled.DeveloperMode,
+                            checked = uiState.enableWebDebugging,
+                            onCheckedChange = actions.onSetEnableWebDebugging,
+                        )
+                    }
+                }
+            }
+
+            // Updates: what is checked, and how an install behaves when it finishes.
+            item {
+                FolkSettingsSectionGroup(title = stringResource(R.string.settings_group_update)) {
+                    item(visible = ksuValid) {
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_module_check_update),
+                            summary = stringResource(R.string.settings_check_update_summary),
+                            icon = Icons.Filled.SystemUpdateAlt,
+                            checked = uiState.checkModuleUpdate,
+                            onCheckedChange = actions.onSetCheckModuleUpdate,
+                        )
+                    }
+                    item {
+                        FolkValuePreference(
+                            title = stringResource(R.string.settings_manager_check_update),
+                            summary = stringResource(R.string.settings_manager_check_update_summary),
+                            icon = Icons.Rounded.SystemUpdate,
+                            onClick = {
+                                if (checking) return@FolkValuePreference
+                                checking = true
+                                scope.launch {
+                                    val result = ManagerUpdateChecker.check()
+                                    checking = false
+                                    result
+                                        .onSuccess { found ->
+                                            if (found != null) {
+                                                update = found
+                                            } else {
+                                                snackBarHost.showSnackbar(
+                                                    context.getString(
+                                                        R.string.settings_manager_update_none,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        .onFailure {
+                                            snackBarHost.showSnackbar(
+                                                context.getString(
+                                                    R.string.settings_manager_update_failed,
+                                                ),
+                                            )
+                                        }
+                                }
+                            },
+                        )
+                    }
+                    item(visible = ksuValid) {
+                        FolkSwitchPreference(
+                            title = stringResource(R.string.settings_module_install_confirm),
+                            summary = stringResource(R.string.settings_module_install_confirm_summary),
+                            icon = Icons.Filled.Description,
+                            checked = uiState.moduleInstallConfirm,
+                            onCheckedChange = actions.onSetModuleInstallConfirm,
+                        )
+                    }
+                }
+            }
+
+            // About: diagnostics, and the one destructive action kept at the very end.
             item {
                 FolkSettingsSectionGroup(title = stringResource(R.string.about)) {
                     item {
@@ -610,6 +550,14 @@ fun SettingPagerFolk(
                             title = stringResource(R.string.about),
                             icon = Icons.Filled.Info,
                             onClick = actions.onOpenAbout,
+                        )
+                    }
+                    item(visible = uiState.isLkmMode) {
+                        FolkNavigationPreference(
+                            title = stringResource(R.string.settings_uninstall),
+                            icon = Icons.Filled.Delete,
+                            enabled = !uiState.isLateLoadMode,
+                            onClick = { showUninstallDialog.value = true },
                         )
                     }
                 }

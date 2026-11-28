@@ -20,3 +20,11 @@ build/
 *.zip
 .idea/
 .kotlin/
+
+# --- machine-local, never committed ---
+# Everything machine-specific lives under this one directory, and the whole
+# directory is ignored rather than its files one by one.
+.devlocal/
+
+# Attachments and scratch files the assistant tooling drops into the tree.
+.narrafork/
