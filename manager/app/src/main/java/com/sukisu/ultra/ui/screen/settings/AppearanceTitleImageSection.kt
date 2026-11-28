@@ -89,7 +89,10 @@ fun AppearanceTitleImageSection(
     val hasImage = !BackgroundConfig.titleImageUri.isNullOrEmpty()
     val save = { BackgroundConfig.save(context) }
 
-    FolkSettingsSectionGroup(title = stringResource(R.string.wallpaper_section_title_image)) {
+    FolkSettingsSectionGroup(
+        title = stringResource(R.string.wallpaper_section_title_image),
+        embedded = true,
+    ) {
         item(key = "title_image_enabled") {
             FolkSwitchPreference(
                 title = stringResource(R.string.title_image_enabled),

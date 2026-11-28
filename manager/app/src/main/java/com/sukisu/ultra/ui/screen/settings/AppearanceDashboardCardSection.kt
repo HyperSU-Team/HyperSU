@@ -121,7 +121,10 @@ fun AppearanceDashboardCardSection(
         }
     }
 
-    FolkSettingsSectionGroup(title = stringResource(R.string.wallpaper_section_tile)) {
+    FolkSettingsSectionGroup(
+        title = stringResource(R.string.wallpaper_section_tile),
+        embedded = true,
+    ) {
         item(key = "dashboard_card_background_enabled") {
             FolkSwitchPreference(
                 title = stringResource(R.string.dashboard_card_background),

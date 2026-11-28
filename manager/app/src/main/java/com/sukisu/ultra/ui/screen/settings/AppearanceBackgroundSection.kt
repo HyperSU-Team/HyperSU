@@ -171,7 +171,10 @@ fun AppearanceBackgroundSection(
     // Resolved once: stringResource must be called from the composable body.
     val selectedLabel = stringResource(R.string.settings_background_selected)
 
-    FolkSettingsSectionGroup(title = stringResource(R.string.wallpaper_section_global)) {
+    FolkSettingsSectionGroup(
+        title = stringResource(R.string.wallpaper_section_global),
+        embedded = true,
+    ) {
         item(key = "appearance_custom_background") {
             FolkSwitchPreference(
                 title = stringResource(R.string.settings_custom_background),

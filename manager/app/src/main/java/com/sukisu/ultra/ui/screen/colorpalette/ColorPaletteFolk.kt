@@ -423,50 +423,36 @@ fun ColorPaletteScreenFolk(
             }
         }
 
+        // Every place a wallpaper can be set, in one card. The five groups are embedded
+        // rather than titled sections, so they stack inside this card instead of drawing
+        // five of their own.
         item {
-            AppearanceBackgroundSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
-        }
-
-        item {
-            AppearanceFocusCardSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
-        }
-
-        item {
-            AppearanceGridCardSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
-        }
-
-        item {
-            AppearanceTitleImageSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
-        }
-
-        item {
-            AppearanceNavIconSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
-        }
-
-        item {
-            AppearanceLayoutOptionsSection(snackBarHost = snackbarHost)
-        }
-
-        item {
-            AppearanceDashboardCardSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
+            FolkSettingsSectionGroup(title = stringResource(R.string.settings_group_wallpaper)) {
+                item {
+                    Column {
+                        AppearanceBackgroundSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                        AppearanceFocusCardSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                        AppearanceGridCardSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                        AppearanceTitleImageSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                        AppearanceDashboardCardSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                    }
+                }
+            }
         }
 
         item {

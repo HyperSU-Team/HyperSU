@@ -304,6 +304,7 @@
     <string name="settings_group_update">Updates</string>
     <!-- One family, so the five wallpaper cards read as one topic with five places to set. -->
     <string name="wallpaper_section_global">Wallpaper · Global</string>
+    <string name="settings_group_wallpaper">Wallpaper</string>
     <string name="wallpaper_section_hero">Wallpaper · Hero card</string>
     <string name="wallpaper_section_grid">Wallpaper · Grid cards</string>
     <string name="wallpaper_section_tile">Wallpaper · Tiles</string>
