@@ -74,7 +74,7 @@ fun FolkPreference(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    iconTint: Color = folkIconColor(enabled),
+    iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     summary: String? = null,
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
@@ -125,7 +125,7 @@ internal fun FolkPreferenceRow(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    iconTint: Color = folkIconColor(enabled),
+    iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     summary: String? = null,
     selected: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
@@ -166,11 +166,10 @@ internal fun FolkPreferenceRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
+            FolkIconTile(
+                icon = icon,
+                enabled = enabled,
                 tint = iconTint,
-                modifier = Modifier.size(FolkSettingsDimens.IconSize),
             )
             Spacer(Modifier.width(FolkSettingsDimens.IconSpacing))
         }
@@ -234,7 +233,7 @@ fun FolkSwitchPreference(
                 },
             ),
         icon = icon,
-        iconTint = folkIconColor(enabled),
+        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
         summary = summary,
         enabled = enabled,
         trailing = {
@@ -599,7 +598,7 @@ fun FolkCheckboxPreference(
                 },
             ),
         icon = icon,
-        iconTint = folkIconColor(enabled),
+        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
         summary = summary,
         enabled = enabled,
         trailing = {
