@@ -304,15 +304,6 @@ fun ColorPaletteScreenFolk(
                 }
                 item {
                     FolkSwitchPreference(
-                        title = stringResource(R.string.settings_show_fullstatus),
-                        summary = stringResource(R.string.settings_show_fullstatus_summary),
-                        icon = Icons.Outlined.Info,
-                        checked = state.showFullStatus,
-                        onCheckedChange = actions.onSetShowFullStatus,
-                    )
-                }
-                item {
-                    FolkSwitchPreference(
                         title = stringResource(R.string.settings_enable_swipe_dismiss),
                         summary = stringResource(R.string.settings_enable_swipe_dismiss_summary),
                         icon = Icons.Rounded.Swipe,
@@ -432,32 +423,36 @@ fun ColorPaletteScreenFolk(
             }
         }
 
+        // Every place a wallpaper can be set, in one card. The five groups are embedded
+        // rather than titled sections, so they stack inside this card instead of drawing
+        // five of their own.
         item {
-            AppearanceBackgroundSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
-        }
-
-        item {
-            AppearanceFocusCardSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
-        }
-
-        item {
-            AppearanceGridCardSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
-        }
-
-        item {
-            AppearanceTitleImageSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
+            FolkSettingsSectionGroup(title = stringResource(R.string.settings_group_wallpaper)) {
+                item {
+                    Column {
+                        AppearanceBackgroundSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                        AppearanceFocusCardSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                        AppearanceGridCardSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                        AppearanceDashboardCardSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                        AppearanceTitleImageSection(
+                            snackBarHost = snackbarHost,
+                            loadingDialog = loadingDialog,
+                        )
+                    }
+                }
+            }
         }
 
         item {
@@ -469,13 +464,6 @@ fun ColorPaletteScreenFolk(
 
         item {
             AppearanceLayoutOptionsSection(snackBarHost = snackbarHost)
-        }
-
-        item {
-            AppearanceDashboardCardSection(
-                snackBarHost = snackbarHost,
-                loadingDialog = loadingDialog,
-            )
         }
 
         item {

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -103,11 +104,15 @@ internal fun FolkSettingsGroupItems(
 
     CompositionLocalProvider(LocalInsideFolkGroup provides true) {
         Surface(
+            // Flat groups are the parts of a bigger card: they must not lay a
+            // second surface over it, nor add the card's side padding again.
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = FolkSettingsDimens.ScreenPadding),
+                .padding(
+                    horizontal = if (flat) 0.dp else FolkSettingsDimens.ScreenPadding,
+                ),
             shape = shape,
-            color = containerColor,
+            color = if (flat) Color.Transparent else containerColor,
             tonalElevation = 0.dp,
         ) {
             Column(modifier = Modifier.padding(vertical = FolkSettingsDimens.GroupVerticalPadding)) {
