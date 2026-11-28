@@ -296,6 +296,12 @@
     <string name="palette_style_fidelity" translatable="false">Fidelity</string>
     <string name="palette_style_content" translatable="false">Content</string>
     <string name="settings_page_scale_apply">Apply</string>
+    <string name="settings_group_appearance">Appearance</string>
+    <string name="settings_group_su_behavior">SU behaviour</string>
+    <string name="settings_group_kernel">Kernel configuration</string>
+    <string name="settings_group_tools">Configuration and tools</string>
+    <string name="settings_group_debug">Debugging</string>
+    <string name="settings_group_update">Updates</string>
     <string name="color_blue">Blue</string>
     <string name="color_red">Red</string>
     <string name="color_green">Green</string>
