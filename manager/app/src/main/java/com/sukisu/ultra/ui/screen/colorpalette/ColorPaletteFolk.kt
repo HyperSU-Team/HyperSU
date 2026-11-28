@@ -456,6 +456,17 @@ fun ColorPaletteScreenFolk(
         }
 
         item {
+            AppearanceNavIconSection(
+                snackBarHost = snackbarHost,
+                loadingDialog = loadingDialog,
+            )
+        }
+
+        item {
+            AppearanceLayoutOptionsSection(snackBarHost = snackbarHost)
+        }
+
+        item {
             AppearanceBannerSection(
                 snackBarHost = snackbarHost,
                 loadingDialog = loadingDialog,
