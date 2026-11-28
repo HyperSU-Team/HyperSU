@@ -442,11 +442,11 @@ fun ColorPaletteScreenFolk(
                             snackBarHost = snackbarHost,
                             loadingDialog = loadingDialog,
                         )
-                        AppearanceTitleImageSection(
+                        AppearanceDashboardCardSection(
                             snackBarHost = snackbarHost,
                             loadingDialog = loadingDialog,
                         )
-                        AppearanceDashboardCardSection(
+                        AppearanceTitleImageSection(
                             snackBarHost = snackbarHost,
                             loadingDialog = loadingDialog,
                         )
