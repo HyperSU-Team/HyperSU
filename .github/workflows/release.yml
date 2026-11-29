@@ -98,11 +98,14 @@ jobs:
           name: ${{ github.ref_name }}
           # Refresh these notes before tagging; an empty body leaves the manager's update dialog with nothing to show.
           body: |
-            HyperSU v4.2.80 - fix the link error in selinux_hide when SuSFS provides the feature.
+            HyperSU v4.2.81 - manager UI: rebuilt language page, seven settings sections, one wallpaper card.
 
-            - `selinux_hide_init_setxattr()` is defined inside `#ifndef KSU_COMPAT_HAS_SUSFS_FEATURE_SELINUX_HIDE`, but its call was outside that guard. A kernel that defines the macro - which ours does - compiled the definition out and kept the call, so the build failed on an undefined reference. The call is now under the same guard as the definition.
+            - **Language**: the row opens a full page of the app's own radio rows; the unused system app-language helpers are gone.
+            - **Settings**: regrouped from eleven sections, ordered by when each feature landed, into seven - appearance, SU behaviour, kernel configuration, configuration and tools, debugging, updates, about.
+            - **Settings icons**: every row's glyph now sits on a filled tile, so it reads as an object instead of blending into the group surface; the dark group surface is lifted so cards separate from the page.
+            - **Theme page**: the five wallpaper cards are one card (global, hero card, grid cards, tiles, title image); the colour-contrast row opens a chooser instead of stepping on tap; the duplicated "show full status" row is gone.
 
-            **Full changelog**: https://github.com/HyperSU-Team/HyperSU/compare/v4.2.79...v4.2.80
+            **Full changelog**: https://github.com/HyperSU-Team/HyperSU/compare/v4.2.80...v4.2.81
           files: |
             Manager/*.apk
             Manager-spoofed/*.apk
