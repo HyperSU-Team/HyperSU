@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.viewmodel
 
 import android.util.Log
 import android.widget.Toast
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -25,21 +26,29 @@ import com.sukisu.ultra.ui.util.isNetworkAvailable
 import java.text.Collator
 import java.util.Locale
 
-class ModuleRepoViewModel(
+class ModuleRepoViewModel @JvmOverloads constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val repo: ModuleRepoRepository = ModuleRepoRepositoryImpl(),
     private val settingsRepo: SettingsRepository = SettingsRepositoryImpl()
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "ModuleRepoViewModel"
+
+        private const val SEARCH_TEXT_KEY = "module_repo_search_text"
     }
 
     typealias RepoModule = com.sukisu.ultra.data.model.RepoModule
-    
-    private val _uiState = MutableStateFlow(ModuleRepoUiState())
+
+    // Restored with the search bar's own text so the filtered list matches the field after the
+    // process is killed and rebuilt.
+    private val initialSearchText = savedStateHandle.get<String>(SEARCH_TEXT_KEY).orEmpty()
+    private val _uiState = MutableStateFlow(
+        ModuleRepoUiState(searchStatus = SearchStatus("", searchText = initialSearchText))
+    )
     val uiState: StateFlow<ModuleRepoUiState> = _uiState.asStateFlow()
 
-    private val searchQuery = MutableStateFlow("")
+    private val searchQuery = MutableStateFlow(initialSearchText)
 
     init {
         val ordinal = settingsRepo.moduleRepoSortOrder
@@ -200,6 +209,7 @@ class ModuleRepoViewModel(
         _uiState.update { it.copy(searchStatus = status) }
         if (previous.searchText != status.searchText) {
             searchQuery.value = status.searchText
+            savedStateHandle[SEARCH_TEXT_KEY] = status.searchText
         }
     }
 

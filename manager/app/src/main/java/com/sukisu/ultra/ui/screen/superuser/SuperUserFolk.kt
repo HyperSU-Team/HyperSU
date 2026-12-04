@@ -34,7 +34,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,15 +93,8 @@ internal fun SuperUserPagerFolk(
     val pullToRefreshState = rememberPullToRefreshState()
     val haptic = LocalHapticFeedback.current
 
-    // The search field is owned by SearchAppBar; this mirror lets a text change
-    // from anywhere else (page switch, clear) reach the field.
-    var localSearchText by remember { mutableStateOf(uiState.searchStatus.searchText) }
-    LaunchedEffect(uiState.searchStatus.searchText) {
-        localSearchText = uiState.searchStatus.searchText
-    }
-
     var expandedUids by remember { mutableStateOf(emptySet<Int>()) }
-    val searching = localSearchText.isNotEmpty()
+    val searching = uiState.searchStatus.searchText.isNotEmpty()
 
     val latestGroupedApps = rememberUpdatedState(uiState.groupedApps)
     val latestRefreshing = rememberUpdatedState(uiState.isRefreshing)
@@ -112,15 +104,9 @@ internal fun SuperUserPagerFolk(
         topBar = {
             SearchAppBar(
                 title = { Text(stringResource(R.string.superuser)) },
-                searchText = localSearchText,
-                onSearchTextChange = {
-                    localSearchText = it
-                    actions.onSearchTextChange(it)
-                },
-                onClearClick = {
-                    localSearchText = ""
-                    actions.onClearSearch()
-                },
+                searchText = uiState.searchStatus.searchText,
+                onSearchTextChange = actions.onSearchTextChange,
+                onClearClick = actions.onClearSearch,
                 leadingActions = {
                     IconButton(onClick = actions.onOpenSulog) {
                         Icon(

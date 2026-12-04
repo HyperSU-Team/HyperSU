@@ -28,11 +28,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -72,35 +73,41 @@ fun AppProfileTemplateScreenFolk(
     val listState = rememberLazyListState()
 
     val threshold = with(LocalDensity.current) { 100.dp.toPx() }
-    val fabExpanded by remember {
-        var lastIndex = 0
-        var lastOffset = 0
+    // Same collapse/expand rule as the module list, and for the same reason the accumulator is
+    // carried inside the effect instead of a derivedStateOf: the old computation wrote its own
+    // captured index, offset and delta, which made it impure and let a repeated run count a step
+    // twice. snapshotFlow gives one emission per real scroll change.
+    var fabExpanded by remember { mutableStateOf(true) }
+    LaunchedEffect(listState, threshold) {
+        var lastIndex = listState.firstVisibleItemIndex
+        var lastOffset = listState.firstVisibleItemScrollOffset
         var scrollDelta = 0f
-        var expanded = true
-        derivedStateOf {
-            val currentIndex = listState.firstVisibleItemIndex
-            val currentOffset = listState.firstVisibleItemScrollOffset
-            val delta = if (currentIndex == lastIndex) {
-                (currentOffset - lastOffset).toFloat()
-            } else if (currentIndex > lastIndex) {
-                100f
-            } else {
-                -100f
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collect { (currentIndex, currentOffset) ->
+            val delta = when {
+                currentIndex == lastIndex -> (currentOffset - lastOffset).toFloat()
+                currentIndex > lastIndex -> 100f
+                else -> -100f
             }
             scrollDelta = (scrollDelta + delta).coerceIn(-threshold, threshold)
             lastIndex = currentIndex
             lastOffset = currentOffset
-            if (currentIndex == 0) {
-                expanded = true
-                scrollDelta = 0f
-            } else if (expanded && scrollDelta >= threshold) {
-                expanded = false
-                scrollDelta = 0f
-            } else if (!expanded && scrollDelta <= -threshold) {
-                expanded = true
-                scrollDelta = 0f
+            when {
+                // The top of the list always shows the button.
+                currentIndex == 0 -> {
+                    fabExpanded = true
+                    scrollDelta = 0f
+                }
+                fabExpanded && scrollDelta >= threshold -> {
+                    fabExpanded = false
+                    scrollDelta = 0f
+                }
+                !fabExpanded && scrollDelta <= -threshold -> {
+                    fabExpanded = true
+                    scrollDelta = 0f
+                }
             }
-            expanded
         }
     }
 

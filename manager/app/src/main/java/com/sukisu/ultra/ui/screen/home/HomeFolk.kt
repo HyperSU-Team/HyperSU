@@ -108,9 +108,9 @@ import com.sukisu.ultra.ui.theme.tokens.FolkType
 
 /**
  * Colours a card uses once it carries its own wallpaper: the container goes transparent so the
- * image reads through it, and the content flips to white, whose contrast the dim overlay then
- * guarantees. Accent pills keep their own pairing (e.g. `tertiaryContainer` with
- * `onTertiaryContainer`) and are left alone.
+ * image reads through it, and the content flips to white, whose contrast the picture's own
+ * brightness has to guarantee - nothing is drawn over the wallpaper to help. Accent pills keep
+ * their own pairing (e.g. `tertiaryContainer` with `onTertiaryContainer`) and are left alone.
  *
  * [content]/[muted] are the card's own colours with no wallpaper, so the default appearance is
  * bit-for-bit what it was before.
@@ -124,21 +124,22 @@ private data class CardPalette(
 /**
  * Picks the text colours for a card that carries a wallpaper.
  *
- * White is right over a dark picture and invisible over a light one, and the dim the user can
- * apply is allowed to be zero, so the choice is made from the wallpaper's own brightness with the
- * dim taken into account. [BackgroundConfig.wallpaperLuminanceFor] is filled in when the wallpaper
- * is saved; a picture that never went through that path has no record yet, and white is kept as
- * the answer for it because that is what this used to always do.
+ * White is right over a dark picture and invisible over a light one, so the choice is made from
+ * the wallpaper's own brightness. The user's dim is deliberately not factored in: no scrim is
+ * drawn over the picture (see [CardWallpaperLayer]), so counting a dim that is not on screen
+ * picked white text for bright pictures at night - exactly the unreadable case.
+ * [BackgroundConfig.wallpaperLuminanceFor] is filled in when the wallpaper is saved; a picture
+ * that never went through that path has no record yet, and white is kept as the answer for it
+ * because that is what this used to always do.
  */
 private fun cardPalette(
     uri: String?,
     container: Color,
     content: Color,
     muted: Color = content,
-    dim: Float = 0f,
 ): CardPalette {
     if (uri.isNullOrEmpty()) return CardPalette(container, content, muted)
-    val luminance = BackgroundConfig.wallpaperLuminanceFor(uri)?.let { it * (1f - dim) }
+    val luminance = BackgroundConfig.wallpaperLuminanceFor(uri)
     val onWallpaper = if (luminance != null && luminance >= WALLPAPER_LIGHT_THRESHOLD) {
         Color.Black
     } else {
@@ -540,7 +541,6 @@ private fun HomeLoadingCard(wallpaperUri: String? = null) {
         container = MaterialTheme.colorScheme.surfaceContainerHigh,
         content = MaterialTheme.colorScheme.onSurface,
         muted = MaterialTheme.colorScheme.onSurfaceVariant,
-        dim = BackgroundConfig.getEffectiveFocusCardBgDim(dark),
     )
 
     androidx.compose.material3.Surface(
@@ -598,12 +598,10 @@ private fun HomeWorkingCard(
     } else {
         BackgroundConfig.getEffectiveFocusCardBgDim(dark)
     }
-    // The dim is decided first because it is what the text colour is chosen against.
     val palette = cardPalette(
         uri = wallpaperUri,
         container = MaterialTheme.colorScheme.secondaryContainer,
         content = MaterialTheme.colorScheme.onSecondaryContainer,
-        dim = dim,
     )
     val opacity = if (gridStyle) {
         BackgroundConfig.getEffectiveGridWorkingCardBgOpacity(dark)
@@ -730,9 +728,6 @@ private fun HomeNotInstalledCard(
         container = MaterialTheme.colorScheme.surfaceContainerHigh,
         content = MaterialTheme.colorScheme.onSurface,
         muted = MaterialTheme.colorScheme.onSurfaceVariant,
-        // The same wallpaper and dim controls the focus card, which these cards stand in for
-        // while no kernel is installed or the kernel is unsupported.
-        dim = BackgroundConfig.getEffectiveFocusCardBgDim(dark),
     )
 
     androidx.compose.material3.Surface(
@@ -805,9 +800,6 @@ private fun HomeUnsupportedCard(
         container = MaterialTheme.colorScheme.surfaceContainerHigh,
         content = MaterialTheme.colorScheme.onSurface,
         muted = MaterialTheme.colorScheme.onSurfaceVariant,
-        // The same wallpaper and dim controls the focus card, which these cards stand in for
-        // while no kernel is installed or the kernel is unsupported.
-        dim = BackgroundConfig.getEffectiveFocusCardBgDim(dark),
     )
 
     androidx.compose.material3.Surface(
@@ -1351,7 +1343,6 @@ private fun HomeTile(
         container = MaterialTheme.colorScheme.surfaceContainerHigh,
         content = MaterialTheme.colorScheme.onSurface,
         muted = MaterialTheme.colorScheme.onSurfaceVariant,
-        dim = tileDim,
     )
 
     if (plain) {

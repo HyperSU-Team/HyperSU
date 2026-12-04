@@ -176,6 +176,12 @@ android {
         checkReleaseBuilds = false
     }
 
+    testOptions {
+        // The ViewModel tests run on the JVM: an android.jar method they reach (a stubbed
+        // application context, a PackageInfo) has to answer with a default instead of throwing.
+        unitTests.isReturnDefaultValues = true
+    }
+
     compileOptions {
         sourceCompatibility = androidSourceCompatibility
         targetCompatibility = androidTargetCompatibility
@@ -196,6 +202,8 @@ base {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // Dispatchers.setMain, needed to give viewModelScope a main dispatcher on the JVM.
+    testImplementation(libs.kotlinx.coroutines.test)
 
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.splashscreen)

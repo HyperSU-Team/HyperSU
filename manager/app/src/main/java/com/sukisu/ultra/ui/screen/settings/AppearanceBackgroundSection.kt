@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalContext
@@ -51,7 +52,11 @@ fun AppearanceBackgroundSection(
     val scope = rememberCoroutineScope()
 
     // Which wallpaper the pending pick will replace: null once the pick finished.
-    var pendingTarget by remember { mutableStateOf<String?>(null) }
+    //
+    // Saved rather than remembered: the picker and the cropper are separate activities, so a
+    // rotation while one of them is up recreates this screen, and a forgotten target turned the
+    // chosen image into a silent no-op (the crop result arrived with nothing to save it for).
+    var pendingTarget by rememberSaveable { mutableStateOf<String?>(null) }
 
     val showMessage: (Int) -> Unit = { resId ->
         val message = context.getString(resId)

@@ -89,7 +89,13 @@ internal enum class BadgeTone { Alert, Accent }
 
 internal data class NavBadge(val count: Int, val tone: BadgeTone)
 
-internal fun badgeFor(index: Int, state: NavigationBadgeState): NavBadge? = when (index) {
+/**
+ * The badge for the tab that opens [pageIndex].
+ *
+ * Takes a page, not the tab's position in the bar: the bar drops Superuser and Module on a device
+ * without a driver, and passing the position made the Settings tab inherit the Superuser badge.
+ */
+internal fun badgeFor(pageIndex: Int, state: NavigationBadgeState): NavBadge? = when (pageIndex) {
     BottomBarDestination.SuperUser.ordinal ->
         state.superuserCount.takeIf { it > 0 }?.let { NavBadge(it, BadgeTone.Accent) }
 

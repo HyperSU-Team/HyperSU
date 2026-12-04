@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.viewmodel
 
 import android.content.pm.ApplicationInfo
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -77,13 +78,20 @@ internal fun buildRecentlyInstalledGroups(
     ).map { it.first }
 }
 
-class SuperUserViewModel(
+class SuperUserViewModel @JvmOverloads constructor(
+    // Null only for the instance the Application and the WebUI helper create through their own
+    // store, which has no SavedStateRegistry; the screen's instance gets the real handle.
+    private val savedStateHandle: SavedStateHandle? = null,
     private val repo: SuperUserRepository = SuperUserRepositoryImpl(),
-    private val settingsRepo: SettingsRepository = SettingsRepositoryImpl()
+    private val settingsRepo: SettingsRepository = SettingsRepositoryImpl(),
+    // Answered by the kernel; injected so the list can be built in a unit test without it.
+    private val uidShouldUmount: (Int) -> Boolean = { Natives.uidShouldUmount(it) },
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "SuperUserViewModel"
+
+        private const val SEARCH_TEXT_KEY = "superuser_search_text"
 
         private val appsLock = Any()
         private var cachedApps: List<AppInfo> = emptyList()
@@ -120,11 +128,16 @@ class SuperUserViewModel(
 
     typealias AppInfo = com.sukisu.ultra.data.model.AppInfo
 
-    private val _uiState = MutableStateFlow(SuperUserUiState())
+    // Restored with the search bar's own text so the filtered list matches the field after the
+    // process is killed and rebuilt.
+    private val initialSearchText = savedStateHandle?.get<String>(SEARCH_TEXT_KEY).orEmpty()
+    private val _uiState = MutableStateFlow(
+        SuperUserUiState(searchStatus = SearchStatus("", searchText = initialSearchText))
+    )
     val uiState: StateFlow<SuperUserUiState> = _uiState.asStateFlow()
 
     private val refreshMutex = Mutex()
-    private val searchQuery = MutableStateFlow("")
+    private val searchQuery = MutableStateFlow(initialSearchText)
     private var sortJob: Job? = null
     var isNeedRefresh = false
         private set
@@ -161,7 +174,7 @@ class SuperUserViewModel(
     private fun refilterVisibleApps(): Job = viewModelScope.launch {
         // Re-filter when a filter setting changes
         val grouped = withContext(Dispatchers.IO) {
-            buildGroups(filterApps(apps))
+            buildGroups(filterApps(apps), uidShouldUmount)
         }
         updateVisibleApps(grouped)
     }
@@ -185,6 +198,7 @@ class SuperUserViewModel(
         _uiState.update { it.copy(searchStatus = status) }
         if (previous.searchText != status.searchText) {
             searchQuery.value = status.searchText
+            savedStateHandle?.set(SEARCH_TEXT_KEY, status.searchText)
         }
     }
 
@@ -292,7 +306,7 @@ class SuperUserViewModel(
     }
 
     private fun buildCachedGroups(apps: List<AppInfo>): List<GroupedApps> {
-        return buildGroups(apps.filter { it.packageName != ksuApp.packageName })
+        return buildGroups(apps.filter { it.packageName != ksuApp.packageName }, uidShouldUmount)
     }
 
     private fun buildGroups(
@@ -357,7 +371,7 @@ class SuperUserViewModel(
                 val (cachedGroups, grouped) = withContext(Dispatchers.IO) {
                     val cached = buildCachedGroups(newApps)
                     val umountByUid = cached.associate { it.uid to it.shouldUmount }
-                    cached to buildGroups(filterApps(newApps)) { umountByUid[it] ?: Natives.uidShouldUmount(it) }
+                    cached to buildGroups(filterApps(newApps)) { umountByUid[it] ?: uidShouldUmount(it) }
                 }
 
                 // Update cache for static method
@@ -395,14 +409,14 @@ class SuperUserViewModel(
                     val cached = buildCachedGroups(updatedApps)
                     val umountByUid = cached.associate { it.uid to it.shouldUmount }
                     val visible = buildGroups(filterApps(updatedApps)) {
-                        umountByUid[it] ?: Natives.uidShouldUmount(it)
+                        umountByUid[it] ?: uidShouldUmount(it)
                     }
                     val result = if (resort) {
                         visible
                     } else {
                         val byUid = visible.associateBy { it.uid }
                         _uiState.value.groupedApps.map { group ->
-                            byUid[group.uid] ?: group.copy(shouldUmount = Natives.uidShouldUmount(group.uid))
+                            byUid[group.uid] ?: group.copy(shouldUmount = uidShouldUmount(group.uid))
                         }
                     }
                     cached to result

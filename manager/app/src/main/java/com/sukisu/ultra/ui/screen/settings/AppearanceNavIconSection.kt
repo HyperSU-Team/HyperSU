@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -43,8 +44,10 @@ fun AppearanceNavIconSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Which tab the pending pick belongs to.
-    var pendingDestination by remember { mutableStateOf<String?>(null) }
+    // Which tab the pending pick belongs to. Saved, not remembered: the picker and the cropper are
+    // separate activities, so a rotation there recreates this screen and a forgotten destination
+    // made the chosen icon a silent no-op.
+    var pendingDestination by rememberSaveable { mutableStateOf<String?>(null) }
 
     val showMessage: (Int) -> Unit = { resId ->
         val message = context.getString(resId)

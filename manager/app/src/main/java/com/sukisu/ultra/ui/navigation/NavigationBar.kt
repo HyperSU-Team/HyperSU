@@ -142,7 +142,7 @@ fun FolkBottomBar(
                         onClick = { activateTab(index) },
                         modifier = Modifier.defaultMinSize(minWidth = 76.dp),
                     ) {
-                        val navBadge = badgeFor(index, badge)
+                        val navBadge = badgeFor(destination.pageIndex, badge)
                         val icon: @Composable () -> Unit = {
                             // The destination's own glyph, or the user's image when one is set.
                             NavBarIcon(
@@ -203,12 +203,19 @@ fun FolkBottomBar(
             // drag is swallowed rather than forwarded - a deliberate horizontal swipe on
             // the bar changes pages instead of scrolling whatever sits behind it.
             .pointerInput(destinations.size) {
-                var target = currentSelected
+                // The drag walks the bar, so it counts tab positions; what the selection carries is
+                // a page. The two differ once entries are dropped, and treating a page as a
+                // position walked off the end of the bar: a swipe on Settings with Superuser and
+                // Module hidden selected the hidden Superuser page.
+                fun positionOfPage(page: Int): Int =
+                    destinations.indexOfFirst { it.pageIndex == page }.coerceAtLeast(0)
+
+                var target = positionOfPage(currentSelected)
                 var travelled = 0f
                 val threshold = with(density) { 56.dp.toPx() }
                 detectDragGestures(
                     onDragStart = {
-                        target = currentSelected
+                        target = positionOfPage(currentSelected)
                         travelled = 0f
                     },
                     onDrag = { change, dragAmount ->
@@ -220,7 +227,7 @@ fun FolkBottomBar(
                             if (next != target) {
                                 target = next
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                currentSelect(target)
+                                currentSelect(destinations[next].pageIndex)
                             }
                             travelled = 0f
                         }
@@ -284,7 +291,7 @@ fun FolkBottomBar(
                 )
 
                 val pillColor = MaterialTheme.colorScheme.secondaryContainer
-                val navBadge = badgeFor(index, badge)
+                val navBadge = badgeFor(destination.pageIndex, badge)
                 val interactionSource = remember { MutableInteractionSource() }
 
                 Column(

@@ -13,8 +13,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -47,8 +47,10 @@ fun AppearanceDashboardCardSection(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Which tile the pending pick / clear belongs to.
-    var pendingTile by remember { mutableStateOf<String?>(null) }
+    // Which tile the pending pick / clear belongs to. Saved, not remembered: the picker and the
+    // cropper are separate activities, so a rotation there recreates this screen and a forgotten
+    // tile made the chosen image a silent no-op.
+    var pendingTile by rememberSaveable { mutableStateOf<String?>(null) }
 
     val showMessage: (Int) -> Unit = { resId ->
         val message = context.getString(resId)

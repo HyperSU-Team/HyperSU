@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.viewmodel
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -48,13 +49,16 @@ import com.sukisu.ultra.ui.util.toggleModule as toggleModuleUtil
 import com.sukisu.ultra.ui.util.undoUninstallModule as undoUninstallModuleUtil
 import com.sukisu.ultra.ui.util.uninstallModule as uninstallModuleUtil
 
-class ModuleViewModel(
+class ModuleViewModel @JvmOverloads constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val repo: ModuleRepository = ModuleRepositoryImpl(),
     private val settingsRepo: SettingsRepository = SettingsRepositoryImpl()
 ) : ViewModel() {
     
     companion object {
         private const val TAG = "ModuleViewModel"
+
+        private const val SEARCH_TEXT_KEY = "module_search_text"
     }
 
     private data class ModuleUpdateSignature(
@@ -70,7 +74,12 @@ class ModuleViewModel(
         val info: ModuleUpdateInfo
     )
 
-    private val _uiState = MutableStateFlow(ModuleUiState())
+    // Restored with the search bar's own text so the filtered list matches the field after the
+    // process is killed and rebuilt.
+    private val initialSearchText = savedStateHandle.get<String>(SEARCH_TEXT_KEY).orEmpty()
+    private val _uiState = MutableStateFlow(
+        ModuleUiState(searchStatus = SearchStatus("", searchText = initialSearchText))
+    )
     val uiState: StateFlow<ModuleUiState> = _uiState.asStateFlow()
 
     // One-shot UI events (toast/snackbar): buffered Channel, never dropped/duplicated/overwritten
@@ -80,7 +89,7 @@ class ModuleViewModel(
     private val updateInfoMutex = Mutex()
     private var updateInfoCache: MutableMap<String, ModuleUpdateCache> = mutableMapOf()
     private val updateInfoInFlight = mutableSetOf<String>()
-    private val searchQuery = MutableStateFlow("")
+    private val searchQuery = MutableStateFlow(initialSearchText)
 
     private var fetchJob: Job? = null
 
@@ -142,6 +151,7 @@ class ModuleViewModel(
         _uiState.update { it.copy(searchStatus = status) }
         if (previous.searchText != status.searchText) {
             searchQuery.value = status.searchText
+            savedStateHandle[SEARCH_TEXT_KEY] = status.searchText
         }
     }
 

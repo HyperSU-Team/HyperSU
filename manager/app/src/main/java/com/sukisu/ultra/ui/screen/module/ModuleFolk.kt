@@ -76,7 +76,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -86,6 +85,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -248,35 +248,45 @@ internal fun ModulePagerFolk(
     val installConfirmRequired = SettingsRepositoryImpl().moduleInstallConfirm
 
     val threshold = with(LocalDensity.current) { 100.dp.toPx() }
-    val fabExpanded by remember {
-        var lastIndex = 0
-        var lastOffset = 0
+    // Collapse on scroll-down, come back on scroll-up. The accumulator lives in the effect rather
+    // than in a derivedStateOf: a derived value has to be a pure read, and the old one wrote its
+    // carried-over index, offset and delta from inside the computation, so a second run against
+    // the same values could count a step twice or lose one and leave the button in the wrong
+    // state. snapshotFlow emits once per real scroll change, and every read of the list state
+    // here still happens inside the snapshot system.
+    var fabExpanded by remember { mutableStateOf(true) }
+    LaunchedEffect(listState, threshold) {
+        var lastIndex = listState.firstVisibleItemIndex
+        var lastOffset = listState.firstVisibleItemScrollOffset
         var scrollDelta = 0f
-        var expanded = true
-        derivedStateOf {
-            val currentIndex = listState.firstVisibleItemIndex
-            val currentOffset = listState.firstVisibleItemScrollOffset
-            val delta = if (currentIndex == lastIndex) {
-                (currentOffset - lastOffset).toFloat()
-            } else if (currentIndex > lastIndex) {
-                100f
-            } else {
-                -100f
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }.collect { (currentIndex, currentOffset) ->
+            // Crossing into another item counts as a fixed nudge; inside one, the offset is the
+            // travel, so small back-and-forth movements cancel out instead of toggling.
+            val delta = when {
+                currentIndex == lastIndex -> (currentOffset - lastOffset).toFloat()
+                currentIndex > lastIndex -> 100f
+                else -> -100f
             }
             scrollDelta = (scrollDelta + delta).coerceIn(-threshold, threshold)
             lastIndex = currentIndex
             lastOffset = currentOffset
-            if (currentIndex == 0) {
-                expanded = true
-                scrollDelta = 0f
-            } else if (expanded && scrollDelta >= threshold) {
-                expanded = false
-                scrollDelta = 0f
-            } else if (!expanded && scrollDelta <= -threshold) {
-                expanded = true
-                scrollDelta = 0f
+            when {
+                // The top of the list always shows the button.
+                currentIndex == 0 -> {
+                    fabExpanded = true
+                    scrollDelta = 0f
+                }
+                fabExpanded && scrollDelta >= threshold -> {
+                    fabExpanded = false
+                    scrollDelta = 0f
+                }
+                !fabExpanded && scrollDelta <= -threshold -> {
+                    fabExpanded = true
+                    scrollDelta = 0f
+                }
             }
-            expanded
         }
     }
 

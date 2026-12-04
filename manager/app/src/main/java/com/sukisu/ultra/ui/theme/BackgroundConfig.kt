@@ -902,7 +902,12 @@ object BackgroundConfig {
     }
     
     /**
-     * 重置配置
+     * 重置配置。
+     *
+     * 必须覆盖**全部**配置项：唯一的调用方（`ThemeManager.resetTheme`）先 `clear()` 了偏好文件、
+     * 在这之后又立刻 [load]，漏掉的项会被 load 读回默认值，所以少写几项当场看不出来，却会让
+     * reset 本身失去意义（以后谁把 load 挪走就会带着旧值活下来）。下面按状态声明的顺序分组，
+     * 新增字段时一并补在这里。
      */
     fun reset() {
         customBackgroundUri = null
@@ -935,6 +940,27 @@ object BackgroundConfig {
         isFocusCardDualOpacityEnabled = false
         focusCardBgDayOpacity = 1f
         focusCardBgNightOpacity = 1f
+
+        // Grid 布局的主卡片。
+        gridWorkingCardBgUri = null
+        isGridWorkingCardBackgroundEnabled = false
+        isGridWorkingCardDualOpacityEnabled = false
+        gridWorkingCardBgOpacity = 1f
+        gridWorkingCardBgDayOpacity = 1f
+        gridWorkingCardBgNightOpacity = 1f
+        gridWorkingCardBgDim = 0f
+        isGridWorkingCardCheckHidden = false
+        isGridWorkingCardTextHidden = false
+        isGridWorkingCardModeHidden = false
+        isListWorkingCardModeHidden = false
+
+        // 高级标题样式：顶栏标题图。
+        isAdvancedTitleStyleEnabled = false
+        titleImageUri = null
+        titleImageDayOpacity = 1f
+        titleImageNightOpacity = 1f
+        titleImageDim = 0f
+        titleImageOffsetX = 0f
 
         dashboardTileWorkingBgUri = null
         dashboardTileSelinuxBgUri = null

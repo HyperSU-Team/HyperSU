@@ -21,6 +21,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -138,6 +139,11 @@ internal fun FolkSettingsGroupItems(
 
                             if (isHighlighted) {
                                 LaunchedEffect(Unit) {
+                                    // The row enters inside an AnimatedVisibility whose expand
+                                    // animation starts at zero height, so a request in the same
+                                    // frame has nothing placed to focus yet. The request stays
+                                    // best-effort: a highlight must never be able to crash a page.
+                                    withFrameNanos { }
                                     runCatching { focusRequester.requestFocus() }
                                     delay(600)
                                     animate(

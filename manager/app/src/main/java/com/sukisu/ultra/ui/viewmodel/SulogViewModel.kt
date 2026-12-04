@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.viewmodel
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -41,13 +42,22 @@ data class SulogUiState(
     val errorMessage: String? = null,
 )
 
-class SulogViewModel(
+class SulogViewModel @JvmOverloads constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val repo: SettingsRepository = SettingsRepositoryImpl(),
+    // The log files are read through libsu, i.e. through a root shell. Injected so the filter can
+    // be driven with plain lines in a unit test instead of a device.
+    private val listFiles: () -> List<SulogFile> = ::listSulogFiles,
+    private val readLines: (String) -> List<String> = ::readSulogFile,
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(SulogUiState())
+    // The field in the search bar restores its own text from the saved instance state; the state
+    // here has to come back with the same text or the list would be filtered by something else
+    // (and the bar would be reset to the empty value on its first recomposition).
+    private val initialSearchText = savedStateHandle.get<String>(SEARCH_TEXT_KEY).orEmpty()
+    private val _uiState = MutableStateFlow(SulogUiState(searchText = initialSearchText))
     val uiState: StateFlow<SulogUiState> = _uiState.asStateFlow()
     private val entriesFlow = MutableStateFlow<List<SulogEntry>>(emptyList())
-    private val searchTextFlow = MutableStateFlow("")
+    private val searchTextFlow = MutableStateFlow(initialSearchText)
     private val selectedFiltersFlow = MutableStateFlow(defaultSulogEventFilters())
 
     private var refreshJob: Job? = null
@@ -77,14 +87,14 @@ class SulogViewModel(
             runCatching {
                 val sulogStatus = repo.getSulogStatus()
                 val isSulogEnabled = repo.getSulogPersistValue() == 1L
-                val files = listSulogFiles()
+                val files = listFiles()
                 currentCoroutineContext().ensureActive()
                 val selectedFile = when {
                     files.isEmpty() -> null
                     preferredFilePath != null -> files.firstOrNull { it.path == preferredFilePath } ?: files.first()
                     else -> files.first()
                 }
-                val logLines = selectedFile?.let { readSulogFile(it.path) }.orEmpty()
+                val logLines = selectedFile?.let { readLines(it.path) }.orEmpty()
                 val entries = parseSulogLines(logLines)
                 val currentState = _uiState.value
                 currentCoroutineContext().ensureActive()
@@ -145,6 +155,7 @@ class SulogViewModel(
     }
 
     fun setSearchText(searchText: String) {
+        savedStateHandle[SEARCH_TEXT_KEY] = searchText
         searchTextFlow.value = searchText
         _uiState.update { currentState ->
             currentState.copy(
@@ -162,5 +173,9 @@ class SulogViewModel(
         selectedFiltersFlow.value = selectedFilters
         repo.suLogFilters = selectedFilters.map { it.name }.toSet()
         _uiState.update { it.copy(selectedFilters = selectedFilters) }
+    }
+
+    private companion object {
+        const val SEARCH_TEXT_KEY = "sulog_search_text"
     }
 }

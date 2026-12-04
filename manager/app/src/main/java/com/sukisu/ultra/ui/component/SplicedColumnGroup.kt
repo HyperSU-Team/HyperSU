@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -172,7 +173,14 @@ fun SplicedColumnGroup(
 
                                 if (isHighlighted) {
                                     LaunchedEffect(Unit) {
-                                        itemFocusRequester.requestFocus()
+                                        // The row enters inside an AnimatedVisibility whose expand
+                                        // animation starts at zero height, so a request in the same
+                                        // frame has nothing placed to focus yet. Waiting a frame is
+                                        // not always enough (the caller may be navigating away),
+                                        // and a highlight is decoration: it must never be able to
+                                        // crash the page it highlights.
+                                        withFrameNanos { }
+                                        runCatching { itemFocusRequester.requestFocus() }
                                         delay(600)
                                         animate(
                                             initialValue = 0f,

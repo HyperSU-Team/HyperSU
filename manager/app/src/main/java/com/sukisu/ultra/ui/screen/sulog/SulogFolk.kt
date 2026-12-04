@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,11 +83,6 @@ fun SulogScreenFolk(
 
     var selectedEntry by remember { mutableStateOf<SulogEntry?>(null) }
     var showFilterMenu by remember { mutableStateOf(false) }
-    var localSearchText by remember { mutableStateOf(state.searchText) }
-
-    LaunchedEffect(state.searchText) {
-        localSearchText = state.searchText
-    }
 
     if (selectedEntry != null) {
         SulogDetailDialog(
@@ -102,15 +96,9 @@ fun SulogScreenFolk(
         topBar = {
             SearchAppBar(
                 title = { Text(stringResource(R.string.settings_sulog)) },
-                searchText = localSearchText,
-                onSearchTextChange = {
-                    localSearchText = it
-                    actions.onSearchTextChange(it)
-                },
-                onClearClick = {
-                    localSearchText = ""
-                    actions.onSearchTextChange("")
-                },
+                searchText = state.searchText,
+                onSearchTextChange = actions.onSearchTextChange,
+                onClearClick = { actions.onSearchTextChange("") },
                 onBackClick = actions.onBack,
                 leadingActions = {
                     IconButton(onClick = actions.onCleanFile) {
@@ -159,7 +147,7 @@ fun SulogScreenFolk(
             )
         },
     ) { innerPadding ->
-        val inSearchMode = localSearchText.isNotEmpty()
+        val inSearchMode = state.searchText.isNotEmpty()
 
         val latestVisibleEntries = rememberUpdatedState(state.visibleEntries)
         ScrollToTopOnChange(

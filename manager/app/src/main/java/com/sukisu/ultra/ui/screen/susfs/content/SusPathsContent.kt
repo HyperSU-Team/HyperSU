@@ -140,7 +140,7 @@ fun SusPathsContent(
                         packageName = packageName,
                         paths = paths,
                         onDeleteGroup = { paths.forEach { path -> onRemovePath(path) } },
-                        onEditGroup = onEditPath?.let { edit -> { edit(paths.first()) } },
+                        onEditPath = onEditPath,
                         isLoading = isLoading,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -211,7 +211,7 @@ private fun AppPathGroup(
     packageName: String,
     paths: List<String>,
     onDeleteGroup: () -> Unit,
-    onEditGroup: (() -> Unit)?,
+    onEditPath: ((String) -> Unit)?,
     isLoading: Boolean,
 ) {
     val cached = rememberSusfsApp(packageName)
@@ -242,13 +242,16 @@ private fun AppPathGroup(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        onEditGroup?.let { edit ->
+                        // A group with one path is edited from the header. With several it is not:
+                        // the header button could only ever open the first path, and the rest of
+                        // the group had no edit affordance at all, so each row carries its own.
+                        if (onEditPath != null && paths.size == 1) {
                             FolkRowIconButton(
                                 icon = Icons.Default.Edit,
                                 contentDescription = stringResource(R.string.edit),
                                 tint = MaterialTheme.colorScheme.primary,
                                 enabled = !isLoading,
-                                onClick = edit,
+                                onClick = { onEditPath(paths.first()) },
                             )
                         }
                         FolkRowIconButton(
@@ -264,14 +267,28 @@ private fun AppPathGroup(
                 Spacer(Modifier.height(8.dp))
 
                 paths.forEach { path ->
-                    Text(
-                        text = path,
-                        style = FolkType.Caption,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 3.dp),
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = path,
+                            style = FolkType.Caption,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (onEditPath != null && paths.size > 1) {
+                            FolkRowIconButton(
+                                icon = Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.edit),
+                                tint = MaterialTheme.colorScheme.primary,
+                                enabled = !isLoading,
+                                onClick = { onEditPath(path) },
+                            )
+                        }
+                    }
                 }
             }
         }
