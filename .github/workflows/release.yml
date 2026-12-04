@@ -98,14 +98,17 @@ jobs:
           name: ${{ github.ref_name }}
           # Refresh these notes before tagging; an empty body leaves the manager's update dialog with nothing to show.
           body: |
-            HyperSU v4.2.81 - manager UI: rebuilt language page, seven settings sections, one wallpaper card.
+            HyperSU v4.2.82 - manager UI: search text survives a restart, and the bar, the cards and the reset path stop using stale state.
 
-            - **Language**: the row opens a full page of the app's own radio rows; the unused system app-language helpers are gone.
-            - **Settings**: regrouped from eleven sections, ordered by when each feature landed, into seven - appearance, SU behaviour, kernel configuration, configuration and tools, debugging, updates, about.
-            - **Settings icons**: every row's glyph now sits on a filled tile, so it reads as an object instead of blending into the group surface; the dark group surface is lifted so cards separate from the page.
-            - **Theme page**: the five wallpaper cards are one card (global, hero card, grid cards, tiles, title image); the colour-contrast row opens a chooser instead of stepping on tap; the duplicated "show full status" row is gone.
+            - **Search**: the superuser, module, module-repo and su-log screens bring their query back with the process, so the filtered list and the field agree again after a restart; the su-log screen also drops its own mirror of the text, which let the field and the filter disagree.
+            - **Navigation bar**: badges and drag steps are picked by the page a tab opens instead of its position in the bar, so Settings no longer inherits the Superuser badge, and a swipe on Settings no longer lands on a hidden page when Superuser or Module is absent.
+            - **Floating button**: the collapse-on-scroll rule on the module and template lists no longer keeps its counter inside a `derivedStateOf`, which recomputed against its own writes and could count a step twice or lose one.
+            - **Appearance**: the pending wallpaper and icon targets survive rotation while the picker or cropper is up, so a picked image is no longer a silent no-op; the module banner fades into the card's own colour; card text picks black or white from the wallpaper alone, without counting a dim that is not drawn.
+            - **Reset theme**: every grid-card and title-image setting is cleared, not only the ones that were listed.
+            - **Susfs paths**: a group with several paths can edit each one, instead of only ever opening the first.
+            - **Stability**: a pinyin transliterator that cannot be created falls back to the raw text, focus is requested only after the row has been placed, and a missing `ConnectivityManager` reports offline instead of crashing.
 
-            **Full changelog**: https://github.com/HyperSU-Team/HyperSU/compare/v4.2.80...v4.2.81
+            **Full changelog**: https://github.com/HyperSU-Team/HyperSU/compare/v4.2.81...v4.2.82
           files: |
             Manager/*.apk
             Manager-spoofed/*.apk
