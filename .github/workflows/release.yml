@@ -104,6 +104,7 @@ jobs:
             - **arm64 7.3+**: writing the first syscall argument updates `regs[0]` and `orig_x0` together, so a 32-bit `su` reaches `execveat` instead of failing with `-EBADF` after root is granted, and `setns`, `unshare` and `ksu_close_fd` act on the argument they were given.
             - **module_blacklist**: KernelSU no longer names its own pointer the same as the kernel's `module_blacklist`, so builds with `CONFIG_KALLSYMS_ALL` resolve the kernel's variable and the blocked modules reach the real blacklist.
             - **No strncpy**: the last call sites use `strscpy`, `strscpy`-padded copies and `memcpy`, with a compatibility layer for kernels without them, so the module builds on Linux 7.2 and newer, which dropped `strncpy()`.
+            - **SuSFS**: on a kernel that carries SuSFS, the types KernelSU adds and the allow rules it adds are registered with it, so a policy edit and a SuSFS query no longer disagree; this needs the SuSFS version that exports `susfs_add_sus_type` and `susfs_add_sus_avd_allowed_by_type`.
             - **preinit runner**: a legacy tree that appends its Clang target flags to `KBUILD_CFLAGS` without exporting them no longer builds an x86_64 runner for an arm64 kernel, and a linker that rejects `noseparate-code` (ld.gold) falls back to ld.lld or ld instead of leaving the runner unbuilt.
 
             Manager-side updates from the same window are not included in this release.
