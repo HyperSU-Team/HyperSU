@@ -100,7 +100,7 @@ jobs:
           body: |
             HyperSU v4.2.83 - kernel: catches up with BakaSU's kernel changes from 23 November to 4 December.
 
-            - **SELinux hide**: a security context restored from the backup policy is now hashed into both sidtabs before it is looked up, so a context that more than one sid targets resolves again instead of failing the restore.
+            - **SELinux hide**: a security context restored from the backup policy is now hashed into both sidtabs before it is looked up, so a context that more than one sid targets resolves again instead of failing the restore. The original symbols behind the hidden policy are tracked per user, role and type across a policy reload, and a context built from a symbol added later falls back to the backup parse instead of being rejected.
             - **arm64 7.3+**: writing the first syscall argument updates `regs[0]` and `orig_x0` together, so a 32-bit `su` reaches `execveat` instead of failing with `-EBADF` after root is granted, and `setns`, `unshare` and `ksu_close_fd` act on the argument they were given.
             - **module_blacklist**: KernelSU no longer names its own pointer the same as the kernel's `module_blacklist`, so builds with `CONFIG_KALLSYMS_ALL` resolve the kernel's variable and the blocked modules reach the real blacklist.
             - **No strncpy**: the last call sites use `strscpy`, `strscpy`-padded copies and `memcpy`, with a compatibility layer for kernels without them, so the module builds on Linux 7.2 and newer, which dropped `strncpy()`.
