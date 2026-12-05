@@ -610,7 +610,15 @@ private fun HomeWorkingCard(
     }
     val showCheck = !(gridStyle && BackgroundConfig.isGridWorkingCardCheckHidden)
     val showText = !(gridStyle && BackgroundConfig.isGridWorkingCardTextHidden)
-    val showMode = !(gridStyle && BackgroundConfig.isGridWorkingCardModeHidden)
+    // One flag per card design. The Grid card has its own switch, and every other layout that
+    // draws this card (Circle, Focus) uses the list one - the flag the theme format has carried
+    // all along. Reading the grid flag for both left an imported `isListWorkingCardModeHidden`
+    // doing nothing at all.
+    val showMode = if (gridStyle) {
+        !BackgroundConfig.isGridWorkingCardModeHidden
+    } else {
+        !BackgroundConfig.isListWorkingCardModeHidden
+    }
 
     androidx.compose.material3.Surface(
         modifier = Modifier

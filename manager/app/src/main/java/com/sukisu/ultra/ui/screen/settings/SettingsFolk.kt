@@ -89,10 +89,12 @@ fun SettingPagerFolk(
 ) {
     val snackBarHost = remember { SnackbarHostState() }
     val showUninstallDialog = rememberSaveable { mutableStateOf(false) }
-    // The same gate KsuIsValid applies, as a value. Sections now mix rows the
-    // kernel provides with rows that are always available, so the gate has to be
-    // decided per row instead of wrapping a whole section and leaving it empty.
-    val ksuValid = Natives.isManager && Natives.version != null
+    // The same gate KsuIsValid applies, as a value. Sections mix rows the kernel
+    // provides with rows that are always available, so it is decided per row
+    // instead of wrapping a whole section and leaving it empty. `version` needs
+    // no test here: it is a non-null Int, and this only asks the driver whether
+    // the app is its manager.
+    val ksuValid = Natives.isManager
     var showBottomSheet by remember { mutableStateOf(false) }
 
     val context = LocalContext.current

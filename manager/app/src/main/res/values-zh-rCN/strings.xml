@@ -821,6 +821,9 @@
     <string name="grid_card_hide_text_summary">不显示状态行与版本文本，只留壁纸</string>
     <string name="grid_card_hide_mode">隐藏模式标签</string>
     <string name="grid_card_hide_mode_summary">不显示版本下方的 LKM / 内置 标签</string>
+    <string name="home_card_hide_mode">隐藏状态卡片的模式标签</string>
+    <string name="home_card_hide_mode_summary">不显示圆形 / 焦点布局状态卡片上的 LKM / 内置 标签；网格卡片另有开关</string>
+    <string name="settings_page_background_use_shared">使用共享壁纸</string>
     <string name="title_image_section_title">顶栏标题图</string>
     <string name="title_image_enabled">用图片作为标题</string>
     <string name="title_image_enabled_summary">把首页顶栏的标题文字替换为图片</string>

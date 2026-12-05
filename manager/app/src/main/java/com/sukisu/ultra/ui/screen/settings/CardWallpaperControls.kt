@@ -21,6 +21,9 @@ import com.sukisu.ultra.ui.component.folk.FolkSwitchPreference
  */
 internal fun FolkSettingsGroupScope.CardWallpaperControls(
     keyPrefix: String,
+    // False for a card whose preferences have no per-day/night dim (the Grid card): the switch
+    // would be drawn over callbacks that cannot store anything, so it is left out instead.
+    dualDimAvailable: Boolean = true,
     dualDimEnabled: Boolean,
     onDualDimChange: (Boolean) -> Unit,
     dim: Float,
@@ -39,17 +42,19 @@ internal fun FolkSettingsGroupScope.CardWallpaperControls(
     onNightOpacityChange: (Float) -> Unit,
     onSaved: () -> Unit,
 ) {
-    item(key = "${keyPrefix}_dual_dim") {
-        FolkSwitchPreference(
-            title = stringResource(R.string.card_dual_dim_title),
-            summary = stringResource(R.string.card_dual_dim_desc),
-            icon = Icons.Outlined.Contrast,
-            checked = dualDimEnabled,
-            onCheckedChange = {
-                onDualDimChange(it)
-                onSaved()
-            },
-        )
+    if (dualDimAvailable) {
+        item(key = "${keyPrefix}_dual_dim") {
+            FolkSwitchPreference(
+                title = stringResource(R.string.card_dual_dim_title),
+                summary = stringResource(R.string.card_dual_dim_desc),
+                icon = Icons.Outlined.Contrast,
+                checked = dualDimEnabled,
+                onCheckedChange = {
+                    onDualDimChange(it)
+                    onSaved()
+                },
+            )
+        }
     }
 
     if (dualDimEnabled) {

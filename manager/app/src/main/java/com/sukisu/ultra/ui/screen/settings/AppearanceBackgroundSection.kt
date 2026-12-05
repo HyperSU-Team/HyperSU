@@ -160,6 +160,29 @@ fun AppearanceBackgroundSection(
         },
     )
 
+    // Which page's own wallpaper the pending clear is for: null once it is done.
+    var pendingClearPage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val clearPageDialog = rememberConfirmDialog(
+        onConfirm = {
+            val target = pendingClearPage
+            pendingClearPage = null
+            if (target != null) {
+                scope.launch {
+                    loadingDialog.show()
+                    when (target) {
+                        "home" -> BackgroundManager.clearHomeBackground(context)
+                        "superuser" -> BackgroundManager.clearSuperuserBackground(context)
+                        "module" -> BackgroundManager.clearModuleBackground(context)
+                        "settings" -> BackgroundManager.clearSettingsBackground(context)
+                    }
+                    loadingDialog.hide()
+                    showMessage(R.string.settings_background_image_cleared)
+                }
+            }
+        },
+    )
+
     val clearVideoDialog = rememberConfirmDialog(
         onConfirm = {
             scope.launch {
@@ -175,6 +198,16 @@ fun AppearanceBackgroundSection(
 
     // Resolved once: stringResource must be called from the composable body.
     val selectedLabel = stringResource(R.string.settings_background_selected)
+
+    // The per-page wallpapers of multi-background mode: pick target, row title, and the image that
+    // page currently has. Read on every composition, so clearing one updates its row, its clear
+    // action and the page behind it at the same time.
+    val pageWallpapers = listOf(
+        Triple(R.string.settings_select_home_background, "home", BackgroundConfig.homeBackgroundUri),
+        Triple(R.string.settings_select_superuser_background, "superuser", BackgroundConfig.superuserBackgroundUri),
+        Triple(R.string.settings_select_module_background, "module", BackgroundConfig.moduleBackgroundUri),
+        Triple(R.string.settings_select_settings_background, "settings", BackgroundConfig.settingsBackgroundUri),
+    )
 
     FolkSettingsSectionGroup(
         title = stringResource(R.string.wallpaper_section_global),
@@ -311,27 +344,33 @@ fun AppearanceBackgroundSection(
             }
 
             if (BackgroundConfig.isMultiBackgroundEnabled) {
+                // One row per page, and a way back to the shared wallpaper for a page that has its
+                // own image. Clearing drops only that page's URI and file; BackgroundLayer already
+                // falls back to the shared image, so a cleared page ends up exactly like one that
+                // never had an image - same row state, same picture, no leftover file.
                 item(key = "appearance_page_wallpapers") {
-                    PageWallpaperRow(
-                        title = R.string.settings_select_home_background,
-                        uri = BackgroundConfig.homeBackgroundUri,
-                        onSelect = { pick("home") },
-                    )
-                    PageWallpaperRow(
-                        title = R.string.settings_select_superuser_background,
-                        uri = BackgroundConfig.superuserBackgroundUri,
-                        onSelect = { pick("superuser") },
-                    )
-                    PageWallpaperRow(
-                        title = R.string.settings_select_module_background,
-                        uri = BackgroundConfig.moduleBackgroundUri,
-                        onSelect = { pick("module") },
-                    )
-                    PageWallpaperRow(
-                        title = R.string.settings_select_settings_background,
-                        uri = BackgroundConfig.settingsBackgroundUri,
-                        onSelect = { pick("settings") },
-                    )
+                    pageWallpapers.forEach { (title, target, uri) ->
+                        PageWallpaperRow(
+                            title = title,
+                            uri = uri,
+                            onSelect = { pick(target) },
+                        )
+                        if (!uri.isNullOrEmpty()) {
+                            FolkValuePreference(
+                                title = stringResource(R.string.settings_page_background_use_shared),
+                                icon = Icons.Outlined.Delete,
+                                onClick = {
+                                    pendingClearPage = target
+                                    clearPageDialog.showConfirm(
+                                        title = context.getString(R.string.settings_clear_background),
+                                        content = context.getString(
+                                            R.string.settings_clear_background_confirm,
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    }
                 }
             } else {
                 item(key = "appearance_select_background") {

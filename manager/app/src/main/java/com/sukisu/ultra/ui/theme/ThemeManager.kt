@@ -1232,7 +1232,10 @@ object ThemeManager {
         val editor = prefs.edit()
         json.keys().forEach { key ->
             when (val value = json.opt(key)) {
-                null, JSONObject.NULL -> editor.remove(key)
+                // Separate branches only because Kotlin's exhaustiveness check does not
+                // credit one branch listing both, though the `else` covers either way.
+                null -> editor.remove(key)
+                JSONObject.NULL -> editor.remove(key)
                 is Boolean -> editor.putBoolean(key, value)
                 is String -> editor.putString(key, value)
                 is Number -> if (key in INT_KEYS) {

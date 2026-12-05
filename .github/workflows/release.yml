@@ -105,6 +105,8 @@ jobs:
             - **Floating button**: the collapse-on-scroll rule on the module and template lists no longer keeps its counter inside a `derivedStateOf`, which recomputed against its own writes and could count a step twice or lose one.
             - **Appearance**: the pending wallpaper and icon targets survive rotation while the picker or cropper is up, so a picked image is no longer a silent no-op; the module banner fades into the card's own colour; card text picks black or white from the wallpaper alone, without counting a dim that is not drawn.
             - **Reset theme**: every grid-card and title-image setting is cleared, not only the ones that were listed.
+            - **Multi-background**: a page that picked its own wallpaper now offers "use the shared background", which drops that page's image and falls back to the shared one instead of keeping it for good.
+            - **Card mode label**: the "hide the mode label" value a theme carries finally hides the tag on the Circle and Focus status cards, next to a switch of its own under Appearance - Layout; the Grid card keeps its separate switch.
             - **Susfs paths**: a group with several paths can edit each one, instead of only ever opening the first.
             - **Stability**: a pinyin transliterator that cannot be created falls back to the raw text, focus is requested only after the row has been placed, and a missing `ConnectivityManager` reports offline instead of crashing.
 

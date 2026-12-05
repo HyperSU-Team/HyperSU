@@ -902,6 +902,9 @@
     <string name="grid_card_hide_text_summary">Drop the status line and version text, leaving the picture alone</string>
     <string name="grid_card_hide_mode">Hide the mode label</string>
     <string name="grid_card_hide_mode_summary">Drop the LKM / Built-in label under the version</string>
+    <string name="home_card_hide_mode">Hide the mode label on the status card</string>
+    <string name="home_card_hide_mode_summary">Drop the LKM / Built-in tag from the status card in the Circle and Focus layouts; the Grid card has its own switch</string>
+    <string name="settings_page_background_use_shared">Use the shared background</string>
     <string name="title_image_section_title">Top Bar Title Image</string>
     <string name="title_image_enabled">Use an image as the title</string>
     <string name="title_image_enabled_summary">Replace the home screen\'s title text with a picture</string>

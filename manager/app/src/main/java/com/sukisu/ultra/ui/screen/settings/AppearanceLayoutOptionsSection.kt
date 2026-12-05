@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.settings
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -15,7 +16,9 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.ui.component.folk.FolkChoicePreference
 import com.sukisu.ultra.ui.component.folk.FolkSettingsSectionGroup
+import com.sukisu.ultra.ui.component.folk.FolkSwitchPreference
 import com.sukisu.ultra.ui.component.folk.FolkValuePreference
+import com.sukisu.ultra.ui.theme.BackgroundConfig
 import com.sukisu.ultra.ui.theme.ColorContrast
 import kotlinx.coroutines.launch
 
@@ -66,6 +69,22 @@ fun AppearanceLayoutOptionsSection(
                     scope.launch {
                         snackBarHost.showSnackbar(context.getString(R.string.color_contrast_changed))
                     }
+                },
+            )
+        }
+
+        // The mode tag on the home status card. The Grid layout has its own switch next to the
+        // Grid card's wallpaper settings; this one covers the card the other layouts draw, and
+        // is what a theme's `isListWorkingCardModeHidden` restores.
+        item(key = "list_card_hide_mode") {
+            FolkSwitchPreference(
+                title = stringResource(R.string.home_card_hide_mode),
+                summary = stringResource(R.string.home_card_hide_mode_summary),
+                icon = Icons.Filled.VisibilityOff,
+                checked = BackgroundConfig.isListWorkingCardModeHidden,
+                onCheckedChange = { hidden ->
+                    BackgroundConfig.setListWorkingCardModeHiddenState(hidden)
+                    BackgroundConfig.save(context)
                 },
             )
         }

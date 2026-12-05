@@ -108,6 +108,8 @@ fun AppearanceGridCardSection(
         if (BackgroundConfig.isGridWorkingCardBackgroundEnabled) {
             CardWallpaperControls(
                 keyPrefix = "grid_card",
+                // The Grid card has one dim for both themes, so it has no dual-dim switch.
+                dualDimAvailable = false,
                 dualDimEnabled = false,
                 onDualDimChange = {},
                 dim = BackgroundConfig.gridWorkingCardBgDim,
