@@ -8,12 +8,14 @@ touched: it keeps rendering exactly like before, and reaches this code through t
 
 | crate | contents |
 | --- | --- |
-| `ksu-manager-core` | `KsuCli.kt` 的 1:1 移植：命令构造、输出解析、进程管理，无 Android 依赖，可 `cargo test` |
-| `ksu-manager-jni` | JNI 桥，每个 `KsuCli` 入口对应一个 `native*` 函数 |
+| `ksu-manager-core` | `KsuCli.kt` 的 1:1 移植：命令构造、输出解析、进程管理；以及镜像流水线（`source`/`http`/`zip`/`payload`/`boot_version`/`extract`）。无 Android 依赖，可 `cargo test` |
+| `ksu-manager-jni` | JNI 桥：每个 `KsuCli` 入口一个 `native*`；镜像流水线在 `RustImagePipeline` 下一个入口一个 `native*` |
 
 Kotlin side: `manager/app/src/main/java/com/sukisu/ultra/core/rust/RustKsuCli.kt`, with the same
 function names and return shapes as `com.sukisu.ultra.ui.util.KsuCli`, so a screen switches over by
-changing one import.
+changing one import. The image pipeline has its own wrapper,
+`core/rust/RustImagePipeline.kt`; `KsuCli.downloadBoot` and `probeRemoteBootPartitions` call it when
+`RustImagePipeline.isAvailable`, and keep the old Kotlin path otherwise.
 
 ## Mapping to the Kotlin original
 
@@ -48,6 +50,25 @@ Deliberately unchanged behaviour (so logs and user-visible text stay identical):
 * `isSepolicyValid(null)` is `true` without running anything.
 * `getFeaturePersistValue` returns `None` when no `Value:` line exists.
 
+## Image pipeline
+
+| Kotlin | Rust |
+| --- | --- |
+| `DataSourceChannel` (OkHttp + `FileChannel`) | `source::Channel` over a `Source`; `FileSource`, `MemorySource`, `http::HttpSource` (Range requests, `Content-Range` checked) |
+| `ZipFile.builder()…` | `zip::ZipArchive` (central directory, ZIP64, stored/deflate) |
+| `Payload.kt` | `payload::Payload` (CrAU header, protobuf decoded by hand, extents, SHA-256) |
+| `BootKernelVersion.kt` | `boot_version` (boot header, banner scan, gzip/xz/bzip2/LZ4 prefix) |
+| `ExtractImage.kt` | `extract::ExtractImage` / `extract::probe` / `probe_payload` / `read_magic` |
+
+Bounds kept from the Kotlin code: manifest ≤ 64 MiB, metadata signature ≤ 1 MiB, operation blob
+≤ 512 MiB, partition ≤ 1 GiB, image ≤ 512 MiB, factory-image nesting ≤ 2, KMI probe ≤ 24 MiB per
+operation and ≤ 32 MiB decompressed.
+
+Console output stays live: `nativeProbe` / `nativeExtract` take a
+`java.util.function.Consumer<String>` and call `accept` per line, so the flashing log renders the
+same text at the same moments. An exception thrown by that consumer is cleared, so a UI error
+cannot abort an extraction half-way.
+
 ## Build
 
 Host tests (no Android toolchain needed):
@@ -74,7 +95,7 @@ that ship without the library, so the Kotlin implementation stays usable as a fa
 
 These remain Kotlin because they are Android I/O, not shell logic:
 
-* `ExtractImage` / `DataSourceChannel` / OkHttp download of boot images (`downloadBoot`,
-  `probeRemoteBootPartitions`) — the Rust side builds the `boot-patch` command and streams it.
+* `downloadBoot`'s shell half: temp files in `cacheDir`, `Environment.getExternalStoragePublicDirectory`,
+  the `boot-patch` job. The download and extraction inside it are Rust now.
 * `Natives.getSuperuserCount()`, `libsu`, `ContentResolver` file picking.
 * ViewModels, theming, and every Compose screen.

@@ -132,7 +132,7 @@ pub struct BootPatchOptions {
 }
 
 /// A probe result for a remote boot image, the subset of `ProbeResult` the CLI needs.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 pub struct ProbeResult {
     pub partitions: Vec<String>,
     pub kmi: Option<String>,

@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import com.sukisu.ultra.BuildConfig
 import com.sukisu.ultra.Natives
+import com.sukisu.ultra.core.rust.RustImagePipeline
 import com.sukisu.ultra.core.tasks.BootKernelVersion
 import com.sukisu.ultra.core.tasks.ExtractImage
 import com.sukisu.ultra.core.tasks.ProbeResult
@@ -35,6 +36,7 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
+import java.util.function.Consumer
 
 /**
  * @author weishu
@@ -398,46 +400,71 @@ fun downloadBoot(
     var lkmFile: File? = null
     try {
         onStdout("- Downloading and extracting boot image")
-        val channel = DataSourceChannel(newDownloadClient(), url)
         val magic: String
         val probedKmi: String?
-        try {
-            magic = readMagic(channel)
-            val image = ExtractImage(bootFile, onStdout)
-            // Extract the KMI here while the payload is open. ZipFile closes the
-            // channel it is built on, so probe on a separate channel.
-            val probeChannel = DataSourceChannel(newDownloadClient(), url)
-            probedKmi = try {
+        if (RustImagePipeline.isAvailable) {
+            // The Rust pipeline owns the range channel, the ZIP reader and the payload parser.
+            // The consumer streams into the same log the UI is already showing.
+            magic = RustImagePipeline.readMagic(url, isUrl = true)
+            probedKmi = RustImagePipeline.probe(
+                source = url,
+                isUrl = true,
+                withKmi = lkm is LkmSelection.KmiNone,
+                onProgress = Consumer<String> { line -> onStdout(line) },
+            ).kmi
+            RustImagePipeline.extract(
+                source = url,
+                isUrl = true,
+                target = partition,
+                outFile = bootFile,
+                asPayload = magic == "CrAU",
+                onConsole = Consumer<String> { line -> onStdout(line) },
+            )
+        } else {
+            val channel = DataSourceChannel(newDownloadClient(), url)
+            try {
+                magic = readMagic(channel)
+                val image = ExtractImage(bootFile, onStdout)
+                // Extract the KMI here while the payload is open. ZipFile closes the
+                // channel it is built on, so probe on a separate channel.
+                val probeChannel = DataSourceChannel(newDownloadClient(), url)
+                probedKmi = try {
+                    if (magic == "CrAU") {
+                        ExtractImage.probePayload(
+                            probeChannel,
+                            withKmi = lkm is LkmSelection.KmiNone,
+                            onProgress = onStdout,
+                        ).kmi
+                    } else {
+                        ExtractImage.probe(
+                            probeChannel,
+                            withKmi = lkm is LkmSelection.KmiNone,
+                            onProgress = onStdout,
+                        ).kmi
+                    }
+                } finally {
+                    probeChannel.close()
+                }
                 if (magic == "CrAU") {
-                    ExtractImage.probePayload(
-                        probeChannel,
-                        withKmi = lkm is LkmSelection.KmiNone,
-                        onProgress = onStdout,
-                    ).kmi
+                    image.consumePayload(channel, partition)
                 } else {
-                    ExtractImage.probe(
-                        probeChannel,
-                        withKmi = lkm is LkmSelection.KmiNone,
-                        onProgress = onStdout,
-                    ).kmi
+                    image.consume(channel, partition)
                 }
             } finally {
-                probeChannel.close()
+                channel.close()
             }
-            if (magic == "CrAU") {
-                image.consumePayload(channel, partition)
-            } else {
-                image.consume(channel, partition)
-            }
-        } finally {
-            channel.close()
         }
 
         // init_boot/vendor_boot carry no kernel, so their KMI comes from the
         // payload's boot probe and must be passed explicitly. A remote download
         // is unrelated to this device, so ksud must not use the local kernel.
         val autoKmi = if (lkm is LkmSelection.KmiNone) {
-            (probedKmi ?: BootKernelVersion.parseKmiFromBoot(bootFile))?.also {
+            val kmi = probedKmi ?: if (RustImagePipeline.isAvailable) {
+                RustImagePipeline.bootKmi(bootFile)
+            } else {
+                BootKernelVersion.parseKmiFromBoot(bootFile)
+            }
+            kmi?.also {
                 onStdout("- Auto detected KMI: $it")
             }
         } else {
@@ -496,6 +523,15 @@ fun downloadBoot(
 
 suspend fun probeRemoteBootPartitions(url: String): ProbeResult = withContext(Dispatchers.IO) {
     Log.d(TAG, "probe start: $url")
+    if (RustImagePipeline.isAvailable) {
+        // Only the partition list is needed here; the KMI is extracted later, while patching.
+        return@withContext RustImagePipeline.probe(
+            source = url,
+            isUrl = true,
+            withKmi = false,
+            onProgress = Consumer<String> { },
+        )
+    }
     val channel = DataSourceChannel(newDownloadClient(), url)
     try {
         Log.d(TAG, "probe connected, size=${channel.size()}")

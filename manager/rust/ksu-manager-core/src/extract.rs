@@ -216,6 +216,22 @@ fn find_boot_image_entry<'a>(archive: &'a ZipArchive, target: &str) -> Option<&'
     archive.entry_by_file_name(image_name)
 }
 
+/// The first four bytes of a payload, decoded as ISO-8859-1 so `CrAU` can be compared.
+///
+/// The Kotlin helper rewound the channel afterwards; here every read is positional, so there is
+/// nothing to rewind.
+pub fn read_magic(channel: &Channel) -> String {
+    let mut buffer = [0u8; 4];
+    let mut filled = 0usize;
+    while filled < buffer.len() {
+        match channel.read_at(filled as u64, &mut buffer[filled..]) {
+            Ok(0) | Err(_) => break,
+            Ok(count) => filled += count,
+        }
+    }
+    buffer[..filled].iter().map(|byte| *byte as char).collect()
+}
+
 /// Probe a package without extracting anything.
 pub fn probe(
     channel: &Channel,
@@ -404,6 +420,20 @@ mod tests {
                 .unwrap()
                 .as_nanos()
         ))
+    }
+
+    #[test]
+    fn read_magic_tells_a_payload_from_a_zip() {
+        let channel = Channel::new(MemorySource::new(b"CrAU\0\0\0\0".to_vec()));
+        assert_eq!(read_magic(&channel), "CrAU");
+        let channel = Channel::new(MemorySource::new(zip(&[ZipFixture {
+            name: "boot.img",
+            data: vec![0u8; 8],
+        }])));
+        assert_eq!(read_magic(&channel), "PK\u{3}\u{4}");
+        // A short file reports only the bytes it has, like the Kotlin loop.
+        let channel = Channel::new(MemorySource::new(b"PK".to_vec()));
+        assert_eq!(read_magic(&channel), "PK");
     }
 
     #[test]

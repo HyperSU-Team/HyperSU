@@ -16,12 +16,16 @@
 
 #![allow(non_snake_case)]
 
+use std::path::Path;
 use std::sync::OnceLock;
 
 use jni::JNIEnv;
-use jni::objects::{JClass, JString};
+use jni::objects::{JClass, JObject, JString, JValue};
 use jni::sys::{jboolean, jlong, jstring};
-use ksu_manager_core::{BootPatchOptions, FlashResult, Ksud, LocalRunner, Result, Shell};
+use ksu_manager_core::{
+    BootPatchOptions, Channel, FileSource, FlashResult, HttpSource, Ksud, LocalRunner, ProbeResult,
+    Result, Shell, boot_version, extract,
+};
 
 /// The process-wide client. Set by `nativeInit`.
 static CLIENT: OnceLock<Ksud<LocalRunner>> = OnceLock::new();
@@ -840,3 +844,175 @@ pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeRestartA
     }
 }
 
+
+// ---- image pipeline ------------------------------------------------------------------------
+
+/// Deliver one console line to a `java.util.function.Consumer<String>`.
+///
+/// A callback that throws must not abort the extraction: the pending exception is cleared, so the
+/// next JNI call (and the caller's `try/catch`) sees the real outcome instead of a stale one.
+fn send_line(env: &mut JNIEnv, consumer: &JObject, line: &str) {
+    if consumer.as_raw().is_null() {
+        return;
+    }
+    let Ok(text) = env.new_string(line) else {
+        return;
+    };
+    let value = JObject::from(text);
+    let _ = env.call_method(
+        consumer,
+        "accept",
+        "(Ljava/lang/Object;)V",
+        &[JValue::Object(&value)],
+    );
+    if env.exception_check().unwrap_or(false) {
+        let _ = env.exception_clear();
+    }
+}
+
+/// Open a local file or a remote range source, the same choice `DataSourceChannel` made.
+fn open_channel(source: &str, is_url: bool) -> Result<Channel> {
+    if is_url {
+        Ok(Channel::new(HttpSource::open(source)?))
+    } else {
+        Ok(Channel::new(FileSource::open(source)?))
+    }
+}
+
+/// Probe without extracting: the payload magic decides between OTA payload and factory image.
+fn probe_source(
+    source: &str,
+    is_url: bool,
+    with_kmi: bool,
+    on_progress: &mut dyn FnMut(&str),
+) -> Result<ProbeResult> {
+    let channel = open_channel(source, is_url)?;
+    if extract::read_magic(&channel) == "CrAU" {
+        extract::probe_payload(&channel, with_kmi, on_progress)
+    } else {
+        extract::probe(&channel, with_kmi, on_progress)
+    }
+}
+
+/// True once the native library is linked; unlike `nativeIsRoot` this does not need a shell.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustImagePipeline_nativePipelineReady(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    1
+}
+
+/// Probe a package (OTA or factory image) and return `{"partitions": [...], "kmi": ...}`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustImagePipeline_nativeProbe(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+    is_url: jboolean,
+    with_kmi: jboolean,
+    on_progress: JObject,
+) -> jstring {
+    let Some(source) = read_str(&mut env, &source) else {
+        return std::ptr::null_mut();
+    };
+    let result: Result<ProbeResult> = {
+        let mut progress = |line: &str| send_line(&mut env, &on_progress, line);
+        probe_source(&source, is_url != 0, with_kmi != 0, &mut progress)
+    };
+    match result {
+        Ok(value) => match to_json(&mut env, &value) {
+            Some(json) => new_string(&mut env, &json),
+            None => std::ptr::null_mut(),
+        },
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, err.user_message());
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Extract one partition to `out_path`, streaming the console lines to the callback.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustImagePipeline_nativeExtract(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+    is_url: jboolean,
+    target: JString,
+    out_path: JString,
+    as_payload: jboolean,
+    on_console: JObject,
+) {
+    let Some(source) = read_str(&mut env, &source) else {
+        return;
+    };
+    let Some(target) = read_str(&mut env, &target) else {
+        return;
+    };
+    let Some(out_path) = read_str(&mut env, &out_path) else {
+        return;
+    };
+
+    let outcome: Result<()> = {
+        let mut console = |line: &str| send_line(&mut env, &on_console, line);
+        let extract_one = |console: &mut dyn FnMut(&str)| -> Result<()> {
+            let channel = open_channel(&source, is_url != 0)?;
+            let mut image = extract::ExtractImage::new(Path::new(&out_path), &mut *console);
+            if as_payload != 0 {
+                image.consume_payload(&channel, &target)
+            } else {
+                image.consume(&channel, &target)
+            }
+        };
+        extract_one(&mut console)
+    };
+    if let Err(err) = outcome {
+        let _ = env.throw_new(THROWABLE, err.user_message());
+    }
+}
+
+/// The first four bytes of the payload, as text (`CrAU` for an OTA payload).
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustImagePipeline_nativeReadMagic(
+    mut env: JNIEnv,
+    _class: JClass,
+    source: JString,
+    is_url: jboolean,
+) -> jstring {
+    let Some(source) = read_str(&mut env, &source) else {
+        return std::ptr::null_mut();
+    };
+    let magic = open_channel(&source, is_url != 0)
+        .map(|channel| extract::read_magic(&channel));
+    match magic {
+        Ok(magic) => new_string(&mut env, &magic),
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, err.user_message());
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// The KMI of a local boot image, or `null` when it cannot be determined.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustImagePipeline_nativeBootKmi(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+) -> jstring {
+    let Some(path) = read_str(&mut env, &path) else {
+        return std::ptr::null_mut();
+    };
+    let channel = match open_channel(&path, false) {
+        Ok(channel) => channel,
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, err.user_message());
+            return std::ptr::null_mut();
+        }
+    };
+    match boot_version::parse_kmi_from_boot_channel(&channel) {
+        Some(kmi) => new_string(&mut env, &kmi),
+        None => std::ptr::null_mut(),
+    }
+}

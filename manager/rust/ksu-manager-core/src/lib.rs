@@ -28,7 +28,8 @@ pub mod source;
 pub mod zip;
 
 pub use error::{Error, Result};
-pub use extract::{probe, probe_payload, ExtractImage};
+pub use extract::{probe, probe_payload, read_magic, ExtractImage};
+pub use http::HttpSource;
 pub use payload::{Manifest, Operation, Partition, Payload};
 pub use source::{Channel, FileSource, MemorySource, Source};
 pub use zip::{ZipArchive, ZipEntry};
