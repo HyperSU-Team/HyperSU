@@ -98,7 +98,7 @@ jobs:
           name: ${{ github.ref_name }}
           # Refresh these notes before tagging; an empty body leaves the manager's update dialog with nothing to show.
           body: |
-            HyperSU v4.2.83 - kernel: catches up with BakaSU's kernel changes from 23 November to 4 December.
+            HyperSU v4.2.84 - manager: ports module-registry JSON parsing and wallpaper contrast/color math into the Rust core (with JNI bridge), on top of the v4.2.83 kernel.
 
             - **SELinux hide**: a security context restored from the backup policy is now hashed into both sidtabs before it is looked up, so a context that more than one sid targets resolves again instead of failing the restore. The original symbols behind the hidden policy are tracked per user, role and type across a policy reload, and a context built from a symbol added later falls back to the backup parse instead of being rejected.
             - **arm64 7.3+**: writing the first syscall argument updates `regs[0]` and `orig_x0` together, so a 32-bit `su` reaches `execveat` instead of failing with `-EBADF` after root is granted, and `setns`, `unshare` and `ksu_close_fd` act on the argument they were given.
@@ -107,9 +107,9 @@ jobs:
             - **SuSFS**: on a kernel that carries SuSFS, the types KernelSU adds and the allow rules it adds are registered with it, so a policy edit and a SuSFS query no longer disagree; this needs the SuSFS version that exports `susfs_add_sus_type` and `susfs_add_sus_avd_allowed_by_type`.
             - **preinit runner**: a legacy tree that appends its Clang target flags to `KBUILD_CFLAGS` without exporting them no longer builds an x86_64 runner for an arm64 kernel, and a linker that rejects `noseparate-code` (ld.gold) falls back to ld.lld or ld instead of leaving the runner unbuilt.
 
-            Manager-side updates from the same window are not included in this release.
+            Manager-side: module repository (list/index/detail/readme/sanitize-version) and wallpaper contrast/color math now run in Rust with org.json-equivalent coercion and Compose-equivalent color math; Kotlin keeps the original implementations as fallback. Rust tests: 107 passed.
 
-            **Full changelog**: https://github.com/HyperSU-Team/HyperSU/compare/v4.2.82...v4.2.83
+            **Full changelog**: https://github.com/HyperSU-Team/HyperSU/compare/v4.2.83...v4.2.84
           files: |
             Manager/*.apk
             Manager-spoofed/*.apk
