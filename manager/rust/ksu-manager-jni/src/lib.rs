@@ -865,6 +865,8 @@ fn send_line(env: &mut JNIEnv, consumer: &JObject, line: &str) {
         "(Ljava/lang/Object;)V",
         &[JValue::Object(&value)],
     );
+    // One line, one local ref: release it here so a long flash does not fill the local frame.
+    let _ = env.delete_local_ref(value);
     if env.exception_check().unwrap_or(false) {
         let _ = env.exception_clear();
     }
