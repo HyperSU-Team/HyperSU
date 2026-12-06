@@ -28,3 +28,6 @@ build/
 
 # Attachments and scratch files the assistant tooling drops into the tree.
 .narrafork/
+
+# Rust workspace build output (manager/rust)
+/manager/rust/target/

@@ -1,0 +1,842 @@
+//! JNI bridge: the Kotlin `RustKsuCli` object calls into this crate.
+//!
+//! Design notes:
+//!
+//! * The core is a process-wide singleton (like Kotlin's `object KsuCli`), initialised once by
+//!   `nativeInit(daemon)` from `Application.onCreate`.
+//! * Every Rust [`Error`] is thrown as an `IllegalStateException` carrying
+//!   [`ksu_manager_core::Error::user_message`], so Kotlin's `try/catch` sees a readable cause
+//!   instead of a silent `false`.
+//! * Complex values cross the boundary as JSON. That keeps the JNI surface small (no `jobject`
+//!   construction, no local-reference leaks) and lets Kotlin parse with the `org.json` /
+//!   `kotlinx.serialization` it already uses.
+//!
+//! The functions are one per `KsuCli.kt` function so the Compose code can switch over with a
+//! single import change.
+
+#![allow(non_snake_case)]
+
+use std::sync::OnceLock;
+
+use jni::JNIEnv;
+use jni::objects::{JClass, JString};
+use jni::sys::{jboolean, jlong, jstring};
+use ksu_manager_core::{BootPatchOptions, FlashResult, Ksud, LocalRunner, Result, Shell};
+
+/// The process-wide client. Set by `nativeInit`.
+static CLIENT: OnceLock<Ksud<LocalRunner>> = OnceLock::new();
+
+const THROWABLE: &str = "java/lang/IllegalStateException";
+
+/// Read a Java string into a Rust `String`, or throw and return `None`.
+fn read_str(env: &mut JNIEnv, value: &JString) -> Option<String> {
+    match env.get_string(value) {
+        Ok(text) => Some(text.into()),
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, format!("invalid Java string: {err}"));
+            None
+        }
+    }
+}
+
+/// Run `f` against the singleton client, throwing on any error.
+fn with_client<T>(env: &mut JNIEnv, f: impl FnOnce(&Ksud<LocalRunner>) -> Result<T>) -> Option<T> {
+    let Some(client) = CLIENT.get() else {
+        let _ = env.throw_new(THROWABLE, "RustKsuCli.nativeInit() has not run");
+        return None;
+    };
+    match f(client) {
+        Ok(value) => Some(value),
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, err.user_message());
+            None
+        }
+    }
+}
+
+/// Serialise any `Serialize` value, throwing if that somehow fails.
+fn to_json<T: serde::Serialize>(env: &mut JNIEnv, value: &T) -> Option<String> {
+    match serde_json::to_string(value) {
+        Ok(text) => Some(text),
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, format!("could not serialise result: {err}"));
+            None
+        }
+    }
+}
+
+/// Turn a Rust `String` into a Java string handle.
+fn new_string(env: &mut JNIEnv, value: &str) -> jstring {
+    match env.new_string(value) {
+        Ok(string) => string.into_raw(),
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, format!("could not allocate a Java string: {err}"));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Build the client. `daemon` is `nativeLibraryDir + "/libksud.so"`.
+///
+/// Mirrors `createRootShell()`: the bundled daemon is preferred, `su` is the fallback, and `sh`
+/// is the last resort so the UI still loads on a device without root.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeInit(
+    mut env: JNIEnv,
+    _class: JClass,
+    daemon: JString,
+) -> jboolean {
+    let Some(daemon) = read_str(&mut env, &daemon) else {
+        return 0;
+    };
+    let candidates = [
+        Shell::ksud_daemon(daemon.clone(), false),
+        Shell::su(),
+        Shell::sh(),
+    ];
+    let shell = match Shell::detect(&candidates) {
+        Ok(shell) => shell,
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, err.user_message());
+            return 0;
+        }
+    };
+    // The global-mount variant only differs for `su`; the daemon takes `-g` instead.
+    let global_shell = if shell.program() == "su" {
+        Shell::su_global_mount()
+    } else if shell.program() == "sh" {
+        Shell::sh()
+    } else {
+        Shell::ksud_daemon(daemon.clone(), true)
+    };
+    // `set` fails only if another thread already initialised; the first one wins, which is the
+    // same idempotence Kotlin's `object` had.
+    let _ = CLIENT.set(Ksud::new(LocalRunner, daemon, shell, global_shell));
+    1
+}
+
+/// True when a root shell was found at init time.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeIsRoot(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    match CLIENT.get() {
+        Some(client) => u8::from(client.shell().is_root()) as jboolean,
+        None => {
+            let _ = env.throw_new(THROWABLE, "RustKsuCli.nativeInit() has not run");
+            0
+        }
+    }
+}
+
+// ---- modules -------------------------------------------------------------------------------
+
+/// `ksud module list` as a JSON array of [`Module`].
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeModulesJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let Some(modules) = with_client(&mut env, |client| client.modules()) else {
+        return std::ptr::null_mut();
+    };
+    match to_json(&mut env, &modules) {
+        Some(json) => new_string(&mut env, &json),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud module enable|disable <id>`; returns whether the command succeeded.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSetModuleEnabled(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+    enabled: jboolean,
+) -> jboolean {
+    let Some(id) = read_str(&mut env, &id) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| {
+        client.set_module_enabled(&id, enabled != 0)
+    }) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud module uninstall <id>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeUninstallModule(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) -> jboolean {
+    let Some(id) = read_str(&mut env, &id) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.uninstall_module(&id)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud module undo-uninstall <id>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeUndoUninstallModule(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) -> jboolean {
+    let Some(id) = read_str(&mut env, &id) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.undo_uninstall_module(&id)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+// ---- features ------------------------------------------------------------------------------
+
+/// `ksud feature check <feature>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeFeatureCheck(
+    mut env: JNIEnv,
+    _class: JClass,
+    feature: JString,
+) -> jstring {
+    let Some(feature) = read_str(&mut env, &feature) else {
+        return std::ptr::null_mut();
+    };
+    match with_client(&mut env, |client| client.feature_check(&feature)) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud feature get --config <feature>`; `i64::MIN` means "not set".
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeFeatureConfig(
+    mut env: JNIEnv,
+    _class: JClass,
+    feature: JString,
+) -> jlong {
+    let Some(feature) = read_str(&mut env, &feature) else {
+        return i64::MIN;
+    };
+    match with_client(&mut env, |client| client.feature_config(&feature)) {
+        Some(Some(value)) => value,
+        Some(None) => i64::MIN,
+        None => i64::MIN,
+    }
+}
+
+// ---- install / boot ------------------------------------------------------------------------
+
+/// `ksud install --libadbroot <lib> --data-path <dir>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeInstall(
+    mut env: JNIEnv,
+    _class: JClass,
+    libadbroot: JString,
+    data_path: JString,
+) -> jboolean {
+    let Some(lib) = read_str(&mut env, &libadbroot) else {
+        return 0;
+    };
+    let Some(data) = read_str(&mut env, &data_path) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.install(&lib, &data)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `boot-info read-config` as a JSON object.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeBootConfigJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let Some(config) = with_client(&mut env, |client| client.boot_config()) else {
+        return std::ptr::null_mut();
+    };
+    match to_json(&mut env, &config) {
+        Some(json) => new_string(&mut env, &json),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `boot-info current-kmi`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeCurrentKmi(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    match with_client(&mut env, |client| client.current_kmi()) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `boot-info supported-kmis` as a JSON array.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSupportedKmisJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let Some(list) = with_client(&mut env, |client| client.supported_kmis()) else {
+        return std::ptr::null_mut();
+    };
+    match to_json(&mut env, &list) {
+        Some(json) => new_string(&mut env, &json),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `boot-info available-partitions` as a JSON array.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeAvailablePartitionsJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let Some(list) = with_client(&mut env, |client| client.available_partitions()) else {
+        return std::ptr::null_mut();
+    };
+    match to_json(&mut env, &list) {
+        Some(json) => new_string(&mut env, &json),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `boot-info is-ab-device`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeIsAbDevice(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    match with_client(&mut env, |client| client.is_ab_device()) {
+        Some(value) => u8::from(value) as jboolean,
+        None => 0,
+    }
+}
+
+/// `boot-info default-partition`, including the Android-12-and-older fallback.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeDefaultPartition(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    match with_client(&mut env, |client| client.default_partition()) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `boot-info slot-suffix [--ota]`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSlotSuffix(
+    mut env: JNIEnv,
+    _class: JClass,
+    ota: jboolean,
+) -> jstring {
+    match with_client(&mut env, |client| client.slot_suffix(ota != 0)) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Build the `boot-patch` command from a JSON [`BootPatchOptions`].
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeInstallBootCommand(
+    mut env: JNIEnv,
+    _class: JClass,
+    options_json: JString,
+    downloaded: jboolean,
+) -> jstring {
+    let Some(json) = read_str(&mut env, &options_json) else {
+        return std::ptr::null_mut();
+    };
+    let options: BootPatchOptions = match serde_json::from_str(&json) {
+        Ok(options) => options,
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, format!("invalid boot options: {err}"));
+            return std::ptr::null_mut();
+        }
+    };
+    let command = with_client(&mut env, |client| {
+        if downloaded != 0 {
+            client.download_boot_command(&options)
+        } else {
+            client.install_boot_command(&options)
+        }
+    });
+    match command {
+        Some(command) => new_string(&mut env, &command),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// Run a built command with streaming output and summarise it as a JSON [`FlashResult`].
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeFlash(
+    mut env: JNIEnv,
+    _class: JClass,
+    command: JString,
+    show_reboot: jboolean,
+) -> jstring {
+    let Some(command) = read_str(&mut env, &command) else {
+        return std::ptr::null_mut();
+    };
+    let result: FlashResult = match with_client(&mut env, |client| {
+        Ok(client.flash_result(&command, show_reboot != 0))
+    }) {
+        Some(result) => result,
+        None => return std::ptr::null_mut(),
+    };
+    match to_json(&mut env, &result) {
+        Some(json) => new_string(&mut env, &json),
+        None => std::ptr::null_mut(),
+    }
+}
+
+// ---- sepolicy / profiles -------------------------------------------------------------------
+
+/// `ksud sepolicy check <rules>`; a null rule set is valid.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeIsSepolicyValid(
+    mut env: JNIEnv,
+    _class: JClass,
+    rules: JString,
+) -> jboolean {
+    let rules = if rules.as_raw().is_null() {
+        None
+    } else {
+        match read_str(&mut env, &rules) {
+            Some(rules) => Some(rules),
+            None => return 0,
+        }
+    };
+    match with_client(&mut env, |client| {
+        client.is_sepolicy_valid(rules.as_deref())
+    }) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud profile get-sepolicy <pkg>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeGetSepolicy(
+    mut env: JNIEnv,
+    _class: JClass,
+    package: JString,
+) -> jstring {
+    let Some(package) = read_str(&mut env, &package) else {
+        return std::ptr::null_mut();
+    };
+    match with_client(&mut env, |client| client.get_sepolicy(&package)) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud profile set-sepolicy <pkg> <rules>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSetSepolicy(
+    mut env: JNIEnv,
+    _class: JClass,
+    package: JString,
+    rules: JString,
+) -> jboolean {
+    let Some(package) = read_str(&mut env, &package) else {
+        return 0;
+    };
+    let Some(rules) = read_str(&mut env, &rules) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.set_sepolicy(&package, &rules)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud profile list-templates` as a JSON array.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeListProfileTemplatesJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let Some(list) = with_client(&mut env, |client| client.list_profile_templates()) else {
+        return std::ptr::null_mut();
+    };
+    match to_json(&mut env, &list) {
+        Some(json) => new_string(&mut env, &json),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud profile get-template <id>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeGetProfileTemplate(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) -> jstring {
+    let Some(id) = read_str(&mut env, &id) else {
+        return std::ptr::null_mut();
+    };
+    match with_client(&mut env, |client| client.get_profile_template(&id)) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud profile set-template <id> <template>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSetProfileTemplate(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+    template: JString,
+) -> jboolean {
+    let Some(id) = read_str(&mut env, &id) else {
+        return 0;
+    };
+    let Some(template) = read_str(&mut env, &template) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.set_profile_template(&id, &template)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud profile delete-template <id>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeDeleteProfileTemplate(
+    mut env: JNIEnv,
+    _class: JClass,
+    id: JString,
+) -> jboolean {
+    let Some(id) = read_str(&mut env, &id) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.delete_profile_template(&id)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+// ---- SuSFS ---------------------------------------------------------------------------------
+
+/// `ksud susfs status`, trimmed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSusfsStatus(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    match with_client(&mut env, |client| client.susfs_status()) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud susfs version`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSusfsVersion(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    match with_client(&mut env, |client| client.susfs_version()) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud susfs features`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSusfsFeatures(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    match with_client(&mut env, |client| client.susfs_features()) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud kernel spoof-uname --release <r> --version <v>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSpoofKernelUname(
+    mut env: JNIEnv,
+    _class: JClass,
+    release: JString,
+    version: JString,
+) -> jboolean {
+    let Some(release) = read_str(&mut env, &release) else {
+        return 0;
+    };
+    let Some(version) = read_str(&mut env, &version) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.spoof_kernel_uname(&release, &version)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+// ---- umount --------------------------------------------------------------------------------
+
+/// `ksud umount add <path> [--flags N]`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeAddUmountPath(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+    flags: jlong,
+) -> jboolean {
+    let Some(path) = read_str(&mut env, &path) else {
+        return 0;
+    };
+    let flags = if flags > i64::from(i32::MAX) || flags < i64::from(i32::MIN) {
+        -1
+    } else {
+        flags as i32
+    };
+    match with_client(&mut env, |client| client.add_umount_path(&path, flags)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud umount remove <path>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeRemoveUmountPath(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+) -> jboolean {
+    let Some(path) = read_str(&mut env, &path) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.remove_umount_path(&path)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud umount list`, trimmed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeListUmountPaths(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    match with_client(&mut env, |client| client.list_umount_paths()) {
+        Some(value) => new_string(&mut env, &value),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `ksud umount clear-custom`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeClearCustomUmountPaths(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    match with_client(&mut env, |client| client.clear_custom_umount_paths()) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud umount save`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSaveUmountConfig(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    match with_client(&mut env, |client| client.save_umount_config()) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud umount apply`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeApplyUmountConfig(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    match with_client(&mut env, |client| client.apply_umount_config()) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+// ---- dynamic manager -----------------------------------------------------------------------
+
+/// `ksud kernel dynamic-manager get --internal true`; a JSON object or `null`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeDynamicManagerJson(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let Some(config) = with_client(&mut env, |client| client.dynamic_manager_config()) else {
+        return std::ptr::null_mut();
+    };
+    match config {
+        Some(config) => match to_json(&mut env, &config) {
+            Some(json) => new_string(&mut env, &json),
+            None => std::ptr::null_mut(),
+        },
+        None => new_string(&mut env, "null"),
+    }
+}
+
+/// `ksud kernel dynamic-manager set-apk <apk>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeSetDynamicManagerApk(
+    mut env: JNIEnv,
+    _class: JClass,
+    apk: JString,
+) -> jboolean {
+    let Some(apk) = read_str(&mut env, &apk) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.set_dynamic_manager_apk(&apk)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `ksud kernel dynamic-manager clear`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeClearDynamicManager(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    match with_client(&mut env, |client| client.clear_dynamic_manager()) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+// ---- system --------------------------------------------------------------------------------
+
+/// `reboot(reason)` with the soft-reboot and recovery special cases.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeReboot(
+    mut env: JNIEnv,
+    _class: JClass,
+    reason: JString,
+) -> jboolean {
+    let Some(reason) = read_str(&mut env, &reason) else {
+        return 0;
+    };
+    match with_client(&mut env, |client| client.reboot(&reason)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `which magisk`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeHasMagisk(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    match with_client(&mut env, |client| client.has_magisk()) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `cat <path> || true` as a JSON array of lines.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeReadTextFileJson(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: JString,
+) -> jstring {
+    let Some(path) = read_str(&mut env, &path) else {
+        return std::ptr::null_mut();
+    };
+    let Some(lines) = with_client(&mut env, |client| client.read_text_file(&path)) else {
+        return std::ptr::null_mut();
+    };
+    match to_json(&mut env, &lines) {
+        Some(json) => new_string(&mut env, &json),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// `am force-stop [--user N] <pkg>`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeForceStopApp(
+    mut env: JNIEnv,
+    _class: JClass,
+    package: JString,
+    user_id: jlong,
+) -> jboolean {
+    let Some(package) = read_str(&mut env, &package) else {
+        return 0;
+    };
+    let user = if (0..=i64::from(i32::MAX)).contains(&user_id) {
+        Some(user_id as i32)
+    } else {
+        None
+    };
+    match with_client(&mut env, |client| client.force_stop_app(&package, user)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// `cmd package resolve-activity … | xargs cmd activity start-activity …`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeLaunchApp(
+    mut env: JNIEnv,
+    _class: JClass,
+    package: JString,
+    user_id: jlong,
+) -> jboolean {
+    let Some(package) = read_str(&mut env, &package) else {
+        return 0;
+    };
+    let user = if (0..=i64::from(i32::MAX)).contains(&user_id) {
+        Some(user_id as i32)
+    } else {
+        None
+    };
+    match with_client(&mut env, |client| client.launch_app(&package, user)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+
+/// Force-stop then launch.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustKsuCli_nativeRestartApp(
+    mut env: JNIEnv,
+    _class: JClass,
+    package: JString,
+    user_id: jlong,
+) -> jboolean {
+    let Some(package) = read_str(&mut env, &package) else {
+        return 0;
+    };
+    let user = if (0..=i64::from(i32::MAX)).contains(&user_id) {
+        Some(user_id as i32)
+    } else {
+        None
+    };
+    match with_client(&mut env, |client| client.restart_app(&package, user)) {
+        Some(ok) => u8::from(ok) as jboolean,
+        None => 0,
+    }
+}
+

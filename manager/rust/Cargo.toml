@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["ksu-manager-core", "ksu-manager-jni"]
+default-members = ["ksu-manager-core"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+ksu-manager-core = { path = "ksu-manager-core" }
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+strip = true
+lto = true
+opt-level = "z"
+panic = "abort"
