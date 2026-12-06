@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.util.module
 
+import com.sukisu.ultra.core.rust.RustModuleRepo
 import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.isNetworkAvailable
@@ -35,6 +36,7 @@ data class ReleaseAssetInfo(
 )
 
 fun sanitizeVersionString(version: String): String {
+    if (RustModuleRepo.isAvailable) return RustModuleRepo.sanitizeVersionString(version)
     return version.replace(Regex("[^a-zA-Z0-9.\\-_]"), "_")
 }
 
@@ -56,7 +58,11 @@ fun fetchReleaseDescriptionHtml(moduleId: String, latestTag: String): String? {
     return runCatching {
         ksuApp.okhttpClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
-            val obj = JSONObject(resp.body?.string().orEmpty())
+            val body = resp.body?.string().orEmpty()
+            if (RustModuleRepo.isAvailable) {
+                return@use RustModuleRepo.parseReleaseDescriptionHtml(body, latestTag)
+            }
+            val obj = JSONObject(body)
             val releasesArray = obj.optJSONArray("releases") ?: return@use null
 
             var fallbackHtml: String? = null
@@ -93,6 +99,9 @@ fun fetchModuleDetail(moduleId: String): ModuleDetail? {
         ksuApp.okhttpClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
             val body = resp.body?.string().orEmpty()
+            if (RustModuleRepo.isAvailable) {
+                return@use RustModuleRepo.parseModuleDetail(body, url)
+            }
             val obj = JSONObject(body)
 
             val sourceObj = obj.optJSONObject("source")
@@ -164,9 +173,14 @@ fun fetchModuleReadme(moduleId: String): String? {
         val readmePath = ksuApp.okhttpClient.newCall(Request.Builder().url(detailUrl).build())
             .execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching null
-                JSONObject(resp.body?.string().orEmpty()).optString("readme", "")
+                val body = resp.body?.string().orEmpty()
+                if (RustModuleRepo.isAvailable) {
+                    RustModuleRepo.parseReadmePath(body)
+                } else {
+                    JSONObject(body).optString("readme", "")
+                }
             }
-        if (readmePath.isBlank()) return@runCatching null
+        if (readmePath.isNullOrBlank()) return@runCatching null
 
         ksuApp.okhttpClient.newCall(Request.Builder().url(RegistryUrls.resolve(readmePath)).build())
             .execute().use { resp ->

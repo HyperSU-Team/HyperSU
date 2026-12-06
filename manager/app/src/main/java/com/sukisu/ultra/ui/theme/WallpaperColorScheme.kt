@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import com.sukisu.ultra.core.rust.RustWallpaper
 
 // 壁纸有效亮度低于该阈值时，内容采用深色主题的中性色（浅色文字）。
 private const val WALLPAPER_DARK_THRESHOLD = 0.5f
@@ -37,6 +38,8 @@ internal fun adaptColorScheme(
     // 可读性交给下面的对比度保护抬高遮罩。浅色模式才按壁纸明暗决定，以照顾暗壁纸。
     val useLightContent = if (darkTheme) {
         true
+    } else if (RustWallpaper.isAvailable) {
+        RustWallpaper.chooseLightContent(darkTheme = false, effectiveLuminance = effectiveLuminance)
     } else {
         effectiveLuminance?.let { it < WALLPAPER_DARK_THRESHOLD } ?: false
     }

@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.data.model.Author
 import com.sukisu.ultra.data.model.RepoModule
+import com.sukisu.ultra.core.rust.RustModuleRepo
 import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.isNetworkAvailable
@@ -29,6 +30,10 @@ class ModuleRepoRepositoryImpl : ModuleRepoRepository {
 
             val modulesPath = fetchModulesPath()
             val body = fetchText(RegistryUrls.resolve(modulesPath))
+            if (RustModuleRepo.isAvailable) {
+                // The Rust core walks the document; its `org.json` coercions are reproduced there.
+                return@runCatching RustModuleRepo.parseModuleList(body)
+            }
             val json = JSONObject(body)
             val modules = json.optJSONArray("modules")
                 ?: throw Exception("Registry document has no modules")
@@ -49,8 +54,13 @@ class ModuleRepoRepositoryImpl : ModuleRepoRepository {
      * error screen.
      */
     private fun fetchModulesPath(): String = runCatching {
-        val json = JSONObject(fetchText(RegistryUrls.resolve(RegistryUrls.INDEX_PATH)))
-        json.optString("modules").takeIf { it.isNotBlank() } ?: RegistryUrls.FALLBACK_MODULES_PATH
+        val body = fetchText(RegistryUrls.resolve(RegistryUrls.INDEX_PATH))
+        if (RustModuleRepo.isAvailable) {
+            RustModuleRepo.parseIndexPath(body, RegistryUrls.FALLBACK_MODULES_PATH)
+        } else {
+            val json = JSONObject(body)
+            json.optString("modules").takeIf { it.isNotBlank() } ?: RegistryUrls.FALLBACK_MODULES_PATH
+        }
     }.getOrDefault(RegistryUrls.FALLBACK_MODULES_PATH)
 
     private fun fetchText(url: String): String {

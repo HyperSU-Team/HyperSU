@@ -20,11 +20,11 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use jni::JNIEnv;
-use jni::objects::{JClass, JObject, JString, JValue};
-use jni::sys::{jboolean, jlong, jstring};
+use jni::objects::{JClass, JFloatArray, JObject, JString, JValue};
+use jni::sys::{jboolean, jfloat, jlong, jstring};
 use ksu_manager_core::{
     BootPatchOptions, Channel, FileSource, FlashResult, HttpSource, Ksud, LocalRunner, ProbeResult,
-    Result, Shell, boot_version, extract,
+    Result, Shell, boot_version, extract, module_repo, wallpaper,
 };
 
 /// The process-wide client. Set by `nativeInit`.
@@ -1017,4 +1017,200 @@ pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustImagePipeline_nativeB
         Some(kmi) => new_string(&mut env, &kmi),
         None => std::ptr::null_mut(),
     }
+}
+
+// ---- module registry ----------------------------------------------------------------------
+
+/// A nullable string for Kotlin: `None` becomes a Java `null`.
+fn optional_string(env: &mut JNIEnv, value: Option<String>) -> jstring {
+    match value {
+        Some(text) => new_string(env, &text),
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// True once the native library is linked.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustModuleRepo_nativeReady(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    1
+}
+
+/// Parse the registry list document into a JSON array of modules.
+///
+/// Throws with the message the Kotlin parser used when the document has no `modules` array, so a
+/// screen shows the same text it did before.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustModuleRepo_nativeParseModuleList(
+    mut env: JNIEnv,
+    _class: JClass,
+    body: JString,
+) -> jstring {
+    let Some(body) = read_str(&mut env, &body) else {
+        return std::ptr::null_mut();
+    };
+    let parsed: Result<String> = module_repo::parse_module_list(&body)
+        .map_err(Into::into)
+        .and_then(|modules| serde_json::to_string(&modules).map_err(Into::into));
+    match parsed {
+        Ok(json) => new_string(&mut env, &json),
+        Err(err) => {
+            let _ = env.throw_new(THROWABLE, err.user_message());
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// The list path named by the index document, or `fallback`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustModuleRepo_nativeParseIndexPath(
+    mut env: JNIEnv,
+    _class: JClass,
+    body: JString,
+    fallback: JString,
+) -> jstring {
+    let Some(body) = read_str(&mut env, &body) else {
+        return std::ptr::null_mut();
+    };
+    let Some(fallback) = read_str(&mut env, &fallback) else {
+        return std::ptr::null_mut();
+    };
+    let path = module_repo::parse_index_path(&body, &fallback);
+    new_string(&mut env, &path)
+}
+
+/// The detail document as JSON, or `null` when it cannot be read.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustModuleRepo_nativeParseModuleDetail(
+    mut env: JNIEnv,
+    _class: JClass,
+    body: JString,
+    url: JString,
+) -> jstring {
+    let Some(body) = read_str(&mut env, &body) else {
+        return std::ptr::null_mut();
+    };
+    let Some(url) = read_str(&mut env, &url) else {
+        return std::ptr::null_mut();
+    };
+    match module_repo::parse_module_detail(&body, &url) {
+        Some(detail) => match to_json(&mut env, &detail) {
+            Some(json) => new_string(&mut env, &json),
+            None => std::ptr::null_mut(),
+        },
+        None => std::ptr::null_mut(),
+    }
+}
+
+/// The changelog HTML of `latest_tag` (or the first one), or `null`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustModuleRepo_nativeParseReleaseDescriptionHtml(
+    mut env: JNIEnv,
+    _class: JClass,
+    body: JString,
+    latest_tag: JString,
+) -> jstring {
+    let Some(body) = read_str(&mut env, &body) else {
+        return std::ptr::null_mut();
+    };
+    let Some(latest_tag) = read_str(&mut env, &latest_tag) else {
+        return std::ptr::null_mut();
+    };
+    optional_string(
+        &mut env,
+        module_repo::parse_release_description_html(&body, &latest_tag),
+    )
+}
+
+/// The readme path the detail document names, or `null`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustModuleRepo_nativeParseReadmePath(
+    mut env: JNIEnv,
+    _class: JClass,
+    body: JString,
+) -> jstring {
+    let Some(body) = read_str(&mut env, &body) else {
+        return std::ptr::null_mut();
+    };
+    optional_string(&mut env, module_repo::parse_readme_path(&body))
+}
+
+/// `sanitizeVersionString`: every character outside `[A-Za-z0-9._-]` becomes `_`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustModuleRepo_nativeSanitizeVersionString(
+    mut env: JNIEnv,
+    _class: JClass,
+    version: JString,
+) -> jstring {
+    let Some(version) = read_str(&mut env, &version) else {
+        return std::ptr::null_mut();
+    };
+    let sanitized = module_repo::sanitize_version_string(&version);
+    new_string(&mut env, &sanitized)
+}
+
+// ---- wallpaper contrast -------------------------------------------------------------------
+
+/// True once the native library is linked.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustWallpaper_nativeReady(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    1
+}
+
+/// `guardedDim`: the mask dim that reaches WCAG AA, or `NaN` when no dim can.
+///
+/// `channels` is the 17-float layout [`wallpaper::CHANNEL_COUNT`] documents: `(r, g, b, a)` of
+/// `surface` and `surfaceContainer`, then `(r, g, b)` of `onBackground`, `onSurface` and
+/// `onSurfaceVariant`, exactly as Compose stores them.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustWallpaper_nativeGuardedDim(
+    env: JNIEnv,
+    _class: JClass,
+    requested: jfloat,
+    channels: JFloatArray,
+) -> jfloat {
+    let length = match env.get_array_length(&channels) {
+        Ok(length) => length,
+        Err(_) => return f32::NAN,
+    };
+    if length as usize != wallpaper::CHANNEL_COUNT {
+        return f32::NAN;
+    }
+    let mut buffer = [0f32; wallpaper::CHANNEL_COUNT];
+    if env
+        .get_float_array_region(&channels, 0, &mut buffer)
+        .is_err()
+    {
+        return f32::NAN;
+    }
+    let Some(scheme) = wallpaper::scheme_from_channels(&buffer) else {
+        return f32::NAN;
+    };
+    match wallpaper::guarded_dim(requested, &scheme) {
+        Some(dim) => dim,
+        None => f32::NAN,
+    }
+}
+
+/// `useLightContent`: whether content uses the dark-theme neutral colours.
+///
+/// A `NaN` luminance is the Kotlin `null`, i.e. no wallpaper luminance is known.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_sukisu_ultra_core_rust_RustWallpaper_nativeChooseLightContent(
+    _env: JNIEnv,
+    _class: JClass,
+    dark_theme: jboolean,
+    effective_luminance: jfloat,
+) -> jboolean {
+    let luminance = if effective_luminance.is_nan() {
+        None
+    } else {
+        Some(effective_luminance)
+    };
+    u8::from(wallpaper::choose_light_content(dark_theme != 0, luminance)) as jboolean
 }

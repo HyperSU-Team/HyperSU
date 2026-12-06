@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.runtime.compositionLocalOf
+import com.sukisu.ultra.core.rust.RustWallpaper
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -56,6 +57,10 @@ private fun passesContrast(dim: Float, scheme: ColorScheme): Boolean {
  *         不要再叠加 alpha）。
  */
 internal fun guardedDim(requested: Float, scheme: ColorScheme): Float? {
+    if (RustWallpaper.isAvailable) {
+        val channels = scheme.contrastChannels()
+        if (channels != null) return RustWallpaper.guardedDim(requested, channels)
+    }
     val start = requested.coerceIn(0f, 1f)
     if (passesContrast(start, scheme)) return start
     if (!passesContrast(1f, scheme)) return null
@@ -66,4 +71,22 @@ internal fun guardedDim(requested: Float, scheme: ColorScheme): Float? {
         if (passesContrast(mid, scheme)) high = mid else low = mid
     }
     return high
+}
+
+/**
+ * [RustWallpaper.guardedDim] 需要的 17 个通道值，顺序见 Rust 侧的 `wallpaper::CHANNEL_COUNT`。
+ *
+ * 任何一个颜色不在 sRGB 时返回 null：Rust 侧只实现了 sRGB 的 EOTF，其它色彩空间交给这里的
+ * Kotlin 实现，结果才和 `Color.luminance()` 一致。
+ */
+private fun ColorScheme.contrastChannels(): FloatArray? {
+    val colors = listOf(surface, surfaceContainer, onBackground, onSurface, onSurfaceVariant)
+    if (colors.any { !it.colorSpace.isSrgb }) return null
+    return floatArrayOf(
+        surface.red, surface.green, surface.blue, surface.alpha,
+        surfaceContainer.red, surfaceContainer.green, surfaceContainer.blue, surfaceContainer.alpha,
+        onBackground.red, onBackground.green, onBackground.blue,
+        onSurface.red, onSurface.green, onSurface.blue,
+        onSurfaceVariant.red, onSurfaceVariant.green, onSurfaceVariant.blue,
+    )
 }
