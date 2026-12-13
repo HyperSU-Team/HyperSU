@@ -69,7 +69,7 @@ class ModuleRepoRepositoryImpl : ModuleRepoRepository {
             if (!response.isSuccessful) {
                 throw Exception("Fetch failed: ${response.code} for $url")
             }
-            return response.body?.string().orEmpty()
+            return response.body.string().orEmpty()
         }
     }
 

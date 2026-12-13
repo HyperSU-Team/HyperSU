@@ -58,7 +58,7 @@ fun fetchReleaseDescriptionHtml(moduleId: String, latestTag: String): String? {
     return runCatching {
         ksuApp.okhttpClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
-            val body = resp.body?.string().orEmpty()
+            val body = resp.body.string().orEmpty()
             if (RustModuleRepo.isAvailable) {
                 return@use RustModuleRepo.parseReleaseDescriptionHtml(body, latestTag)
             }
@@ -98,7 +98,7 @@ fun fetchModuleDetail(moduleId: String): ModuleDetail? {
     return runCatching {
         ksuApp.okhttpClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
-            val body = resp.body?.string().orEmpty()
+            val body = resp.body.string().orEmpty()
             if (RustModuleRepo.isAvailable) {
                 return@use RustModuleRepo.parseModuleDetail(body, url)
             }
@@ -173,7 +173,7 @@ fun fetchModuleReadme(moduleId: String): String? {
         val readmePath = ksuApp.okhttpClient.newCall(Request.Builder().url(detailUrl).build())
             .execute().use { resp ->
                 if (!resp.isSuccessful) return@runCatching null
-                val body = resp.body?.string().orEmpty()
+                val body = resp.body.string().orEmpty()
                 if (RustModuleRepo.isAvailable) {
                     RustModuleRepo.parseReadmePath(body)
                 } else {
@@ -185,7 +185,7 @@ fun fetchModuleReadme(moduleId: String): String? {
         ksuApp.okhttpClient.newCall(Request.Builder().url(RegistryUrls.resolve(readmePath)).build())
             .execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
-                resp.body?.string()
+                resp.body.string()
             }
     }.getOrNull()
 }
