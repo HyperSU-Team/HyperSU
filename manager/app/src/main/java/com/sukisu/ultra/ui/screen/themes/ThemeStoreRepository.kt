@@ -173,7 +173,7 @@ object ThemeStoreRepository {
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("GitHub returned ${response.code}")
-            val array = JSONArray(response.body?.string().orEmpty())
+            val array = JSONArray(response.body.string().orEmpty())
             return (0 until array.length()).mapNotNull { index ->
                 val release = array.optJSONObject(index) ?: return@mapNotNull null
                 val asset = release.optJSONArray("assets")?.let { assets ->
@@ -322,7 +322,7 @@ object ThemeStoreRepository {
         val request = Request.Builder().url(url).build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
-            val body = response.body ?: error("empty response")
+            val body = response.body
             val total = body.contentLength()
             if (total > maxBytes) error("theme archive is too large")
             var written = 0L

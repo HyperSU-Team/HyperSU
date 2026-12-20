@@ -152,7 +152,7 @@ object BannerApiService {
                                     null
                                 } else {
                                     runCatching {
-                                        it.body?.byteStream()?.use { stream -> readBounded(stream) }
+                                        it.body.byteStream().use { stream -> readBounded(stream) }
                                     }.getOrNull()
                                 }
                                 continuation.resumeWith(Result.success(bytes))

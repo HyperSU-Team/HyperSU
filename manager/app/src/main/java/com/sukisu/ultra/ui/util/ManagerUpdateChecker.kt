@@ -92,7 +92,7 @@ object ManagerUpdateChecker {
                 if (response.code == 404) return@runCatching null
                 if (!response.isSuccessful) error("GitHub returned ${response.code}")
 
-                val json = JSONObject(response.body?.string().orEmpty())
+                val json = JSONObject(response.body.string().orEmpty())
                 val tag = json.optString("tag_name").trim()
                 if (tag.isEmpty()) return@runCatching null
 

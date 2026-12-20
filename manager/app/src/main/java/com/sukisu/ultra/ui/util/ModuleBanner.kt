@@ -284,7 +284,7 @@ object ModuleBanner {
             .build()
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) return@use null
-            val body = response.body ?: return@use null
+            val body = response.body
             // The banner is drawn as a decorative layer, so an oversized image is not worth the
             // memory: reject it rather than reading tens of megabytes into the heap. contentLength
             // is -1 for a chunked response, so the stream is capped as it is read as well.
