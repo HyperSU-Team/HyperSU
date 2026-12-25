@@ -26,6 +26,7 @@
 #include "ksu.h"
 #include "infra/file_wrapper.h"
 #include "selinux/selinux.h"
+#include "selinux/sepolicy.h"
 #include "hook/setuid_hook.h"
 #include "compat/kernel_compat.h"
 #include "feature/shell_su_adb_only.h"
