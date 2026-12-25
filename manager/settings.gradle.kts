@@ -4,9 +4,16 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
     repositories {
-        gradlePluginPortal()
-        google()
+        google {
+            content {
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.google")
+            }
+        }
         mavenCentral()
+        gradlePluginPortal()
+        maven("https://jitpack.io")
     }
 }
 
@@ -19,4 +26,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "KernelSU"
-include(":app")
+include(":common", ":mobile", ":wear")
+include(":baselineprofile:mobile", ":baselineprofile:wear")
+include(":lint-rules")
