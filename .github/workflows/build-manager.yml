@@ -369,6 +369,13 @@ jobs:
           path: artifacts/ksud-x86_64-linux-android
 
 
+      - name: Download riscv64 ksud
+        uses: actions/download-artifact@v8
+        with:
+          name: ksud-riscv64-linux-android
+          path: artifacts/ksud-riscv64-linux-android
+
+
       # --------------------------------------------------------
       # Copy ksud into Manager
       # --------------------------------------------------------
@@ -380,6 +387,7 @@ jobs:
           mkdir -p common/src/main/jniLibs/arm64-v8a
           mkdir -p common/src/main/jniLibs/armeabi-v7a
           mkdir -p common/src/main/jniLibs/x86_64
+          mkdir -p common/src/main/jniLibs/riscv64
 
           ARM64_KSUD=$(find ../artifacts/ksud-aarch64-linux-android \
             -type f -name ksud | head -n 1)
@@ -390,9 +398,13 @@ jobs:
           X86_64_KSUD=$(find ../artifacts/ksud-x86_64-linux-android \
             -type f -name ksud | head -n 1)
 
+          RISCV64_KSUD=$(find ../artifacts/ksud-riscv64-linux-android \
+            -type f -name ksud | head -n 1)
+
           test -n "$ARM64_KSUD"
           test -n "$ARM_KSUD"
           test -n "$X86_64_KSUD"
+          test -n "$RISCV64_KSUD"
 
           cp -f "$ARM64_KSUD" \
             common/src/main/jniLibs/arm64-v8a/libksud.so
@@ -402,6 +414,9 @@ jobs:
 
           cp -f "$X86_64_KSUD" \
             common/src/main/jniLibs/x86_64/libksud.so
+
+          cp -f "$RISCV64_KSUD" \
+            common/src/main/jniLibs/riscv64/libksud.so
 
 
       # --------------------------------------------------------

@@ -38,9 +38,14 @@ jobs:
         
     - name: Setup rustup
       run: |
-        rustup toolchain install nightly --profile minimal
-        rustup default nightly
-        rustup target add ${{ inputs.target }}
+        if [ "${{ inputs.target }}" = "riscv64-linux-android" ]; then
+          # riscv64 has no prebuilt rust-std; build it from source with rust-src.
+          rustup toolchain install nightly --profile minimal --component rust-src
+        else
+          rustup toolchain install nightly --profile minimal
+          rustup default nightly
+          rustup target add ${{ inputs.target }}
+        fi
 
     - uses: Swatinem/rust-cache@v2
       with:
@@ -59,8 +64,15 @@ jobs:
         if [ "${{ github.event_name }}" = "pull_request" ]; then
           export KSU_PACKAGE_NAME="com.hypersu.manager.pr"
         fi
-        source .github/scripts/setup-rust-build.sh ${{ inputs.target }} 26
-        cargo +nightly build --target $TRIPLE --release --manifest-path ./userspace/ksud/Cargo.toml
+        if [ "${{ inputs.target }}" = "riscv64-linux-android" ]; then
+          source .github/scripts/setup-rust-build.sh riscv64-linux-android 35
+          cargo +nightly build -Z build-std=std,panic_abort --target "$TRIPLE" --release \
+            --config .github/riscv64-cargo.toml \
+            --manifest-path ./userspace/ksud/Cargo.toml
+        else
+          source .github/scripts/setup-rust-build.sh ${{ inputs.target }} 26
+          cargo +nightly build --target $TRIPLE --release --manifest-path ./userspace/ksud/Cargo.toml
+        fi
 
     - name: Upload ksud artifact
       uses: actions/upload-artifact@v7
