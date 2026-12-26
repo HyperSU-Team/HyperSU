@@ -11,6 +11,7 @@ on:
       - '.github/workflows/ksud.yml'
       - '.github/scripts/setup-rust-build.sh'
       - 'repack_apk.py'
+      - 'repack_apk_multi.py'
       - 'manager/**'
       - 'kernel/**'
       - 'userspace/**'
@@ -27,6 +28,7 @@ on:
       - '.github/workflows/ksud.yml'
       - '.github/scripts/setup-rust-build.sh'
       - 'repack_apk.py'
+      - 'repack_apk_multi.py'
       - 'manager/**'
       - 'kernel/**'
       - 'userspace/**'
@@ -176,6 +178,7 @@ jobs:
           - target: aarch64-linux-android
           - target: x86_64-linux-android
           - target: armv7-linux-androideabi
+          - target: riscv64-linux-android
 
     uses: ./.github/workflows/ksud.yml
 
@@ -374,9 +377,9 @@ jobs:
         run: |
           set -e
 
-          mkdir -p app/src/main/jniLibs/arm64-v8a
-          mkdir -p app/src/main/jniLibs/armeabi-v7a
-          mkdir -p app/src/main/jniLibs/x86_64
+          mkdir -p common/src/main/jniLibs/arm64-v8a
+          mkdir -p common/src/main/jniLibs/armeabi-v7a
+          mkdir -p common/src/main/jniLibs/x86_64
 
           ARM64_KSUD=$(find ../artifacts/ksud-aarch64-linux-android \
             -type f -name ksud | head -n 1)
@@ -392,13 +395,13 @@ jobs:
           test -n "$X86_64_KSUD"
 
           cp -f "$ARM64_KSUD" \
-            app/src/main/jniLibs/arm64-v8a/libksud.so
+            common/src/main/jniLibs/arm64-v8a/libksud.so
 
           cp -f "$ARM_KSUD" \
-            app/src/main/jniLibs/armeabi-v7a/libksud.so
+            common/src/main/jniLibs/armeabi-v7a/libksud.so
 
           cp -f "$X86_64_KSUD" \
-            app/src/main/jniLibs/x86_64/libksud.so
+            common/src/main/jniLibs/x86_64/libksud.so
 
 
       # --------------------------------------------------------
@@ -433,7 +436,7 @@ jobs:
 
         with:
           name: ${{ steps.determine.outputs.title }}-gradle
-          path: manager/app/build/outputs/apk/release/*.apk
+          path: manager/mobile/build/outputs/apk/release/*.apk
 
 
       # --------------------------------------------------------
@@ -450,7 +453,7 @@ jobs:
 
         with:
           name: "${{ steps.determine.outputs.title }}-mappings"
-          path: "manager/app/build/outputs/mapping/release/"
+          path: "manager/mobile/build/outputs/mapping/release/"
 
 
   # ------------------------------------------------------------
@@ -529,6 +532,13 @@ jobs:
           path: artifacts/ksud-x86_64-linux-android
 
 
+      - name: Download riscv64 ksud
+        uses: actions/download-artifact@v8
+        with:
+          name: ksud-riscv64-linux-android
+          path: artifacts/ksud-riscv64-linux-android
+
+
       # --------------------------------------------------------
       # Place Manager APK and ksud artifacts
       # --------------------------------------------------------
@@ -540,20 +550,16 @@ jobs:
 
           mkdir -p manager/app/build/outputs/apk/release
 
-          APK=$(find artifacts/manager-gradle \
-            -type f -name "*.apk" | head -n 1)
+          find artifacts/manager-gradle -type f -name "*.apk" \
+            -exec cp -f {} manager/app/build/outputs/apk/release/ \;
 
-          test -n "$APK"
-
-          echo "APK_STEM=$(basename "$APK" .apk)" >> "$GITHUB_OUTPUT"
-
-          cp -f "$APK" \
-            manager/app/build/outputs/apk/release/
+          ls -l manager/app/build/outputs/apk/release/
 
 
           mkdir -p target/aarch64-linux-android/release
           mkdir -p target/armv7-linux-androideabi/release
           mkdir -p target/x86_64-linux-android/release
+          mkdir -p target/riscv64-linux-android/release
 
 
           ARM64_KSUD=$(find artifacts/ksud-aarch64-linux-android \
@@ -565,10 +571,14 @@ jobs:
           X86_64_KSUD=$(find artifacts/ksud-x86_64-linux-android \
             -type f -name ksud | head -n 1)
 
+          RISCV64_KSUD=$(find artifacts/ksud-riscv64-linux-android \
+            -type f -name ksud | head -n 1)
+
 
           test -n "$ARM64_KSUD"
           test -n "$ARM_KSUD"
           test -n "$X86_64_KSUD"
+          test -n "$RISCV64_KSUD"
 
 
           cp -f "$ARM64_KSUD" \
@@ -579,6 +589,9 @@ jobs:
 
           cp -f "$X86_64_KSUD" \
             target/x86_64-linux-android/release/ksud
+
+          cp -f "$RISCV64_KSUD" \
+            target/riscv64-linux-android/release/ksud
 
 
       # --------------------------------------------------------
@@ -640,25 +653,18 @@ jobs:
           github.ref_type == 'tag' }}
 
         run: |
-          SUFFIX=""
-          if [ "${{ matrix.spoofed }}" = "true" ]; then
-            SUFFIX="-spoofed"
-          fi
-
-          OUTPUT_NAME="${{ steps.place_artifacts.outputs.APK_STEM }}${SUFFIX}"
-
-          python3 repack_apk.py repack \
+          python3 repack_apk_multi.py repack \
             -b release \
             -t release \
             -a arm64-v8a \
             -a armeabi-v7a \
             -a x86_64 \
+            -a riscv64 \
             -K "$SIGN_KEYSTORE_FILE" \
             -A "$SIGN_KEY_ALIAS" \
             -P "$SIGN_KEYSTORE_PASSWORD" \
             -S "$SIGN_KEY_PASSWORD" \
-            --strip \
-            --output-name "$OUTPUT_NAME"
+            --no-strip
 
 
       # --------------------------------------------------------
